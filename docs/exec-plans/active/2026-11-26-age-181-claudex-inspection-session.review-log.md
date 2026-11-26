@@ -174,4 +174,29 @@
   skipped); `python3 scripts/validate.py` passed.
 - **Next:** commit this snapshot and run a fresh Claude inspection against `e0fd16b`.
 
+### Round 10 — Claude inspection (fresh) — APPROVED with two low findings
+
+- **Result:** `/var/folders/m8/4hrqm2bj12g979q4vvks3_q00000gn/T/claudex-9dwjyidh/result.json`;
+  base `e0fd16b`; 98.5 s; about $0.76; observed `claude-opus-5-5`;
+  `assurance=cross_provider`; session `bfa85dd0-598f-4bd4-a270-0d7e0296c488`.
+- **Findings and dispositions (both ACCEPTED):**
+  - **AGE181-Y1 (low):** the failure-artifact wording still said `result.json` is written on
+    every exit path, but argument-validation errors happen before the run directory exists,
+    and a preparation failure can predate `prompt.txt`. Fix: scope the guarantee to after
+    the run directory exists and name the interrupt exception.
+  - **AGE181-Y2 (low):** the fake `missing_redirect` case only covered a wrong value, not a
+    missing config block, so the `value is None` branch was untested. Fix: add a
+    `missing_config` case.
+
+### Round 11 — fixes applied
+
+- **Y1:** `runtime.md` and plan Decision 5 now say `result.json` covers caught failures once
+  the run directory exists, argument-validation errors only print to stderr, `prompt.txt`
+  follows preparation, and an interrupt outside the CLI process can leave `running`.
+- **Y2:** the fake-dsh `missing_config` case omits the `attachment-local` config block; the
+  profile-composition test asserts the launch is refused with the redirect message.
+- **Verification:** `python3 -m unittest discover -s tests -v` ran 146 tests, OK (1
+  skipped); `python3 scripts/validate.py` passed.
+- **Next:** commit this snapshot and run a fresh Claude inspection against `e0fd16b`.
+
 

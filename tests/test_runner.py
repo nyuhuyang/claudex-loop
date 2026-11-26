@@ -249,6 +249,8 @@ if '--dump-config' in sys.argv:
         return json.loads(line.split(key + ':', 1)[1].strip())
     def entry_block(entry):
         block = '- id: %s\n  name: x' % entry
+        if case == 'missing_config' and entry == 'attachment-local':
+            return block
         if entry in ('session-persistence-jsonl', 'storage-json', 'attachment-local'):
             key = 'dshHome' if entry == 'attachment-local' else 'root'
             value = patch_value(entry, key)
@@ -2585,7 +2587,7 @@ class DeepSeekTests(unittest.TestCase):
     def test_profile_composition_is_verified_before_launch(self):
         for case, message in (("user_layer", "non-vendor layer"), ("extra_plugin", "hooks-claude-code"),
                               ("dump_fail", "--dump-config failed"), ("dump_patch_warn", "unknown plugin id"),
-                              ("missing_redirect", "redirect"),
+                              ("missing_redirect", "redirect"), ("missing_config", "redirect"),
                               ("authorization", "authorization"), ("deepseek-account", "deepseek-account")):
             with self.subTest(case=case):
                 code, record, _, _ = self.call(case=case)

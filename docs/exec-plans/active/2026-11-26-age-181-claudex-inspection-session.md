@@ -90,10 +90,12 @@ other inspection findings.
 4. **Review keeps its session.** Claude and Codex plan reviews resume that exact session in
    the next round, so their review commands are unchanged. dsh reviews are redirected
    because dsh never resumes.
-5. **Failure and interruption.** `result.json` is written on every exit path. `prompt.txt`,
-   `command.json`, `stdout.txt`, `stderr.txt` and the redirected dsh stores exist for the
-   stages that were reached; a preflight failure can leave only the first two. The runner
-   does not delete or trash anything.
+5. **Failure and interruption.** Once the run directory exists, `result.json` records every
+   caught failure; argument-validation errors before that point only print to stderr.
+   `prompt.txt` is written after preparation, and `command.json`, `stdout.txt`, `stderr.txt`
+   and the redirected dsh stores exist for the stages that were reached. An interrupt
+   outside the CLI process can leave `result.json` at `running`. The runner does not delete
+   or trash anything.
 6. **No cleanup of existing rows.** The historical dsh sessions and projection records stay
    in place; pruning old data is out of scope and the runner must not grow a delete path.
 
@@ -117,7 +119,8 @@ other inspection findings.
       when no rollout exists, and still records the settings when a rollout is present.
 - [x] `dsh_check_config` refuses a composed profile whose redirect is missing or wrong;
       `dsh_config_value` decodes folded, single-quoted and JSON-escaped `root` and `dshHome`
-      values, including non-ASCII paths.
+      values, including non-ASCII paths. The fake covers both a wrong value and a missing
+      config block.
 - [x] Live `dsh --dump-config` with the current three-redirect patch shows the
       `session-persistence-jsonl`, `storage-json` and `attachment-local` blocks, and
       `dsh_check_config` accepted them for the completed canary below. An earlier keyless run
@@ -155,8 +158,8 @@ other inspection findings.
       run.
 - [x] `tests/test_runner.py`: cover the Codex inspection's deliberate missing-settings
       record.
-- [x] `tests/test_runner.py`: cover the missing-redirect refusal and folded, quoted,
-      escaped and non-ASCII `root`/`dshHome` parsing.
+- [x] `tests/test_runner.py`: cover the missing and wrong redirect refusal and folded,
+      quoted, escaped and non-ASCII `root`/`dshHome` parsing.
 - [x] `skills/claudex-loop/references/runtime.md`: document the dsh store redirects, the
       Codex `effective_*` trade-off, the accurate failure-artifact statement, the agy
       exception, and the minimum inspection CLI versions.

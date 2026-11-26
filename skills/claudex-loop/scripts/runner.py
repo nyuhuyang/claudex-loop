@@ -795,7 +795,13 @@ def command(provider: str, mode: str, run_dir: Path, model=None, effort=None,
         if effort:
             args += ["-c", f'model_reasoning_effort="{effort}"']
         return args + ["-"]
-    args = ["-p", "--output-format", "json", "--permission-prompts", "none"]
+    inspect = mode == "inspect"
+    # Inspection streams each event so a timeout or interruption still leaves the partial
+    # transcript in stdout.txt; JSON output would write only after a successful finish.
+    args = ["-p", "--output-format", "stream-json" if inspect else "json"]
+    if inspect:
+        args.append("--verbose")
+    args += ["--permission-prompts", "none"]
     if review:
         args += ["--safe-mode", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
                  "--tools", "Read,Glob,Grep", "--allowedTools", "Read,Glob,Grep",
@@ -913,7 +919,18 @@ def parse_result(provider: str, mode: str, run_dir: Path, expected_session=None)
         metadata = {"usage": completed[0].get("usage"), "observed_models": [],
                     **codex_effective_settings(session)}
     else:
-        envelope = json.loads(stdout)
+        try:
+            envelope = json.loads(stdout)
+        except ValueError:
+            # A streaming inspection emits one JSON object per line; the final result event
+            # carries the same envelope fields as --output-format json.
+            events = [json.loads(line) for line in stdout.splitlines() if line.strip()]
+            if any(not isinstance(event, dict) for event in events):
+                raise RunError("Claude inspection stream contains a non-object event.")
+            results = [event for event in events if event.get("type") == "result"]
+            if len(results) != 1:
+                raise RunError("Missing or ambiguous Claude result event.")
+            envelope = results[0]
         # Some CLI versions emit an array of init/assistant/result events for JSON.
         if isinstance(envelope, list):
             results = [e for e in envelope if isinstance(e, dict) and e.get("type") == "result"]
@@ -2540,11 +2557,15 @@ def run(args) -> int:
             run_dir, previous["session_id"] if previous else None, requested_model)
             if args.mode != "build" else parse_result(provider, args.mode, run_dir,
                                                        previous["session_id"] if previous else None))
-        if provider == "codex" and args.mode == "inspect" and not any(
-                key in record for key in ("effective_model", "effective_effort", "effective_sandbox")):
-            # --ephemeral removes the rollout that normally supplies these client-side
-            # settings. Record the deliberate gap instead of letting the fields vanish.
-            record["effective_settings_unavailable"] = "ephemeral"
+        if provider == "codex" and args.mode == "inspect":
+            if any(key in record for key in ("effective_model", "effective_effort", "effective_sandbox")):
+                # --ephemeral should leave no rollout for this thread. Finding one means the
+                # flag did not take effect and a durable row was written; make that visible.
+                record["ephemeral_rollout_found"] = True
+            else:
+                # The rollout that normally supplies these client-side settings is absent by
+                # design. Record the gap instead of letting the fields vanish silently.
+                record["effective_settings_unavailable"] = "ephemeral"
         if repository_context is not None:
             record["response"]["limitations"].extend(repository_context["omissions"])
         if fallback:

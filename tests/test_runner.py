@@ -70,6 +70,9 @@ if ('--verbose' in sys.argv or '--ignore-user-config' in sys.argv) and os.enviro
     sys.exit(int(code.read_text()) if code.exists() else 0)
 case = os.environ.get('FAKE_CASE', 'ok')
 if case == 'timeout':
+    if '--output-format' in sys.argv and sys.argv[sys.argv.index('--output-format')+1] == 'stream-json':
+        print(json.dumps({'type':'system','subtype':'init',
+                          'session_id':'12345678-1234-4567-8123-123456789abc'}), flush=True)
     time.sleep(30)
 if case == 'exit':
     print('Authentication failed', file=sys.stderr)
@@ -127,7 +130,13 @@ else:
              'modelUsage':{'claude-test':{'inputTokens':10}},'usage':{'input_tokens':10}}
     if case == 'turn_failed':
         value.update(subtype='error_during_execution',is_error=True)
-    print(json.dumps([{'type':'system','subtype':'init'}, value] if case == 'array' else value))
+    stream = ('--output-format' in sys.argv
+              and sys.argv[sys.argv.index('--output-format')+1] == 'stream-json')
+    if stream:
+        print(json.dumps({'type':'system','subtype':'init','session_id':session}))
+        print(json.dumps(value))
+    else:
+        print(json.dumps([{'type':'system','subtype':'init'}, value] if case == 'array' else value))
 '''
 
 FAKE_AGY = r'''
@@ -641,6 +650,17 @@ class RunnerTests(unittest.TestCase):
                 self.assertNotIn(flag, runner.command(provider, "review", self.root))
                 self.assertNotIn(flag, runner.command(provider, "build", self.root))
                 self.assertNotIn(flag, runner.command(provider, "review", self.root, session=SESSION))
+        self.assertIn("stream-json", runner.command("claude", "inspect", self.root))
+        self.assertNotIn("stream-json", runner.command("claude", "review", self.root))
+
+    def test_claude_inspection_timeout_keeps_partial_stream(self):
+        code, record, path, error = self.invoke(
+            "codex", mode="inspect", case="timeout",
+            extra=("--base", self.base, "--timeout", "2"))
+        self.assertEqual(code, 1, error)
+        self.assertEqual(record["status"], "failed")
+        self.assertIn("timed out", record["error"])
+        self.assertIn('"system"', (path.parent / "stdout.txt").read_text())
 
     def test_builders_load_no_user_hooks_or_mcp_tools(self):
         claude = runner.command("claude", "build", self.root)
@@ -665,6 +685,7 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual((record["effective_model"], record["effective_effort"], record["effective_sandbox"]),
                          ("gpt-test", "low", "read-only"))
+        self.assertNotIn("ephemeral_rollout_found", record)
         self.assertEqual(record["observed_models"], [])
 
     def test_codex_run_without_rollout_still_completes(self):
@@ -696,6 +717,7 @@ class RunnerTests(unittest.TestCase):
                                                  extra=("--base", self.base))
         self.assertEqual(code, 0, error)
         self.assertNotIn("effective_settings_unavailable", record)
+        self.assertTrue(record["ephemeral_rollout_found"])
         self.assertEqual((record["effective_model"], record["effective_effort"],
                           record["effective_sandbox"]), ("gpt-test", "low", "read-only"))
 

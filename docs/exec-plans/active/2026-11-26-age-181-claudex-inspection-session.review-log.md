@@ -254,4 +254,30 @@
   skipped); `python3 scripts/validate.py` passed.
 - **Next:** commit this snapshot and run a fresh Claude inspection against `e0fd16b`.
 
+### Round 16 — Claude inspection (fresh) — REVISE
+
+- **Result:** `/var/folders/m8/4hrqm2bj12g979q4vvks3_q00000gn/T/claudex-o2035hb7/result.json`;
+  base `e0fd16b`; 132.2 s; about $1.07; observed `claude-opus-5-5`;
+  `assurance=cross_provider`; session `a45e16f8-a983-4513-821b-c696e8751426`.
+- **Findings and dispositions (both ACCEPTED):**
+  - **AGE181-INS-1 (medium):** Claude inspection used `--output-format json`, so a timeout
+    or interruption killed the run before the single envelope was written; with
+    `--no-session-persistence` that lost the transcript. Fix: stream inspection events so
+    `stdout.txt` keeps the partial transcript, and parse the final result event.
+  - **AGE181-INS-2 (low):** a Codex inspection that found a rollout despite `--ephemeral`
+    completed silently. Fix: record `ephemeral_rollout_found: true` and test it.
+
+### Round 17 — fixes applied
+
+- **INS-1:** Claude inspection now runs `--output-format stream-json --verbose`; the
+  Claude parser auto-detects a multi-line stream, finds the single `result` event, and keeps
+  the existing envelope validation. A fake-CLI timeout test asserts the partial init event
+  remains in `stdout.txt`. Review keeps its JSON envelope.
+- **INS-2:** a Codex inspection with an `effective_*` setting from a found rollout now
+  records `ephemeral_rollout_found: true`; the no-rollout case still records
+  `effective_settings_unavailable: "ephemeral"`. Both tests assert the signal.
+- **Verification:** `python3 -m unittest discover -s tests -v` ran 147 tests, OK (1
+  skipped); `python3 scripts/validate.py` passed.
+- **Next:** commit this snapshot and run a fresh Claude inspection against `e0fd16b`.
+
 

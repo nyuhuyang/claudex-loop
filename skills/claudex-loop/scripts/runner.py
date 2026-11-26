@@ -914,12 +914,17 @@ def codex_stream_session(run_dir: Path) -> str | None:
 
 
 def mark_ephemeral_rollout(record: dict, run_dir: Path) -> None:
-    """Record a rollout left by a Codex inspection that was supposed to be ephemeral."""
+    """Record the rollout state of a Codex inspection that was supposed to be ephemeral."""
     if record.get("provider") != "codex" or record.get("mode") != "inspect":
         return
     session = record.get("session_id") or codex_stream_session(run_dir)
-    if session and codex_rollout_path(session) is not None:
+    if not session:
+        return
+    if codex_rollout_path(session) is not None:
         record["ephemeral_rollout_found"] = True
+    else:
+        # The rollout that normally supplies these client-side settings is absent by design.
+        record["effective_settings_unavailable"] = "ephemeral"
 
 
 def codex_effective_settings(session: str) -> dict:
@@ -2608,10 +2613,6 @@ def run(args) -> int:
             if args.mode != "build" else parse_result(provider, args.mode, run_dir,
                                                        previous["session_id"] if previous else None))
         mark_ephemeral_rollout(record, run_dir)
-        if provider == "codex" and args.mode == "inspect" and "ephemeral_rollout_found" not in record:
-            # The rollout that normally supplies these client-side settings is absent by
-            # design. Record the gap instead of letting the fields vanish silently.
-            record["effective_settings_unavailable"] = "ephemeral"
         if repository_context is not None:
             record["response"]["limitations"].extend(repository_context["omissions"])
         if fallback:

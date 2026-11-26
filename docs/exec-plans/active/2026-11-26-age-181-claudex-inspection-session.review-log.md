@@ -337,4 +337,31 @@
   skipped); `python3 scripts/validate.py` passed.
 - **Next:** commit this snapshot and run a fresh Claude inspection against `e0fd16b`.
 
+### Round 22 — Claude inspection (fresh) — APPROVED with three low findings
+
+- **Result:** `/var/folders/m8/4hrqm2bj12g979q4vvks3_q00000gn/T/claudex-cknwlgzv/result.json`;
+  base `e0fd16b`; 107.5 s; about $0.85; observed `claude-opus-5-5`;
+  `assurance=cross_provider`; session `5b059001-ab77-4233-99dd-a800bb28416e`.
+- **Findings and dispositions (all ACCEPTED):**
+  - **AGE181-RV-1 (low):** the real streamed Claude `result` event carrying
+    `structured_output` was not exercised live, because every review used the installed
+    runner. Fix: run the final inspection through this worktree's runner.
+  - **AGE181-RV-2 (low):** the claim that `enabled: false` stops the session-log upload
+    lacked a source citation. Fix: cite the dsh plugin's `apply` guard and `Config` fields.
+  - **AGE181-RV-3 (low):** Decision 3 said the unavailable marker is not limited to
+    successful runs, but the code set it only on success. Fix: set it on failure when the
+    thread id is known and no rollout exists, and test it.
+
+### Round 23 — fixes applied
+
+- **RV-2:** the plan's Verified facts cite `dsh-session-log-deepseek`'s `Config`
+  (`enabled`, `maxBytes`) and its `apply` guard that returns without a contribution when
+  `enabled` is false.
+- **RV-3:** `mark_ephemeral_rollout` now sets `effective_settings_unavailable: "ephemeral"`
+  when the thread id is known and no rollout file exists, on both success and failure; the
+  success-only block is gone. A failed `turn_failed` inspection with no rollout is tested.
+- **Verification:** `python3 -m unittest discover -s tests -v` ran 152 tests, OK (1
+  skipped); `python3 scripts/validate.py` passed.
+- **Next:** run the final inspection through this worktree's runner to close RV-1 live.
+
 

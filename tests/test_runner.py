@@ -754,6 +754,17 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(record["status"], "failed")
         self.assertTrue(record["ephemeral_rollout_found"])
 
+    def test_failed_codex_inspection_without_rollout_marks_unavailable(self):
+        home = self.root / "codex-home"
+        home.mkdir()
+        with patch.dict(os.environ, {"CODEX_HOME": str(home)}):
+            code, record, _, error = self.invoke("claude", mode="inspect", case="turn_failed",
+                                                 extra=("--base", self.base))
+        self.assertEqual(code, 1, error)
+        self.assertEqual(record["status"], "failed")
+        self.assertEqual(record["effective_settings_unavailable"], "ephemeral")
+        self.assertNotIn("ephemeral_rollout_found", record)
+
     def test_dsh_config_root_parses_folded_and_quoted_yaml(self):
         escaped = json.dumps("C:\\tmp\\café")
         text = ("- id: session-persistence-jsonl\n  name: x\n  config:\n    root: >-\n"

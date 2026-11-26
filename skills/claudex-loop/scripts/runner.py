@@ -1706,11 +1706,34 @@ def dsh_command(mode: str, run_dir: Path, model: str | None, session: str | None
     return ["--profile", "headless", "--patch", str(dsh_patch(run_dir, model)), "--json", "-"]
 
 
+def dsh_config_root(text: str, entry: str) -> str | None:
+    """Read one entry's patched ``config.root`` from ``dsh --dump-config`` output."""
+    for block in re.split(r"^(?=- id: )", text, flags=re.M):
+        if not re.match(rf"- id: {re.escape(entry)}\s*$", block, re.M):
+            continue
+        match = re.search(r"^    root:\s*(.*)$", block, re.M)
+        if not match:
+            return None
+        value = match.group(1).strip()
+        if value in (">-", "|", ">", "|-", "|+"):
+            parts = []
+            for line in block[match.end():].splitlines():
+                if line.startswith("      "):
+                    parts.append(line.strip())
+                elif line.strip():
+                    break
+            value = " ".join(parts)
+        return value.strip("'\"")
+    return None
+
+
 def dsh_check_config(prefix: list[str], run_dir: Path, repo: Path, env: dict) -> int:
     """Refuse a composed profile with a non-vendor layer or any unexpected enabled plugin.
 
     The --patch overlay only disables known ids; profile and home layers load before it and could
-    add hooks or replacement tools that never appear as headless tool_call events.
+    add hooks or replacement tools that never appear as headless tool_call events. The two
+    per-session stores must also show the RUN_DIR roots, or a renamed config key would let a
+    completed run write to the user's home again.
     """
     patch = str(run_dir / "dsh-patch.yml")
     result = subprocess.run(prefix + ["--profile", "headless", "--patch", patch, "--dump-config"],
@@ -1737,6 +1760,11 @@ def dsh_check_config(prefix: list[str], run_dir: Path, repo: Path, env: dict) ->
     unexpected = sorted(set(enabled) - DSH_ENABLED_ALLOWLIST)
     if unexpected:
         raise RunError(f"dsh profile enables unverified plugins: {', '.join(unexpected)}.")
+    for entry, folder in (("session-persistence-jsonl", "dsh-sessions"),
+                          ("storage-json", "dsh-storages")):
+        root = dsh_config_root(text, entry)
+        if root is None or (run_dir / folder).resolve() != Path(root).resolve():
+            raise RunError(f"dsh did not apply the {entry} root redirect; refusing before launch.")
     return len(enabled)
 
 

@@ -242,8 +242,20 @@ if '--dump-config' in sys.argv:
     if case == 'dump_patch_warn':
         print('dsh: [p.yml] patch: entry "tool-working-directory" not found', file=sys.stderr)
     patch_path = sys.argv[sys.argv.index('--patch') + 1]
+    patch_text = pathlib.Path(patch_path).read_text()
+    def patch_root(entry):
+        block = patch_text.split('- id: ' + entry + '\n', 1)[1].split('- id: ', 1)[0]
+        line = next(line for line in block.splitlines() if line.strip().startswith('root:'))
+        return json.loads(line.split('root:', 1)[1].strip())
+    def entry_block(entry):
+        block = '- id: %s\n  name: x' % entry
+        if entry in ('session-persistence-jsonl', 'storage-json'):
+            root = '/home/u/.dsh/storages' if (case == 'missing_redirect' and entry == 'storage-json') \
+                else patch_root(entry)
+            block += '\n  config:\n    root: ' + json.dumps(root)
+        return block
     ids = json.loads(os.environ['FAKE_DSH_IDS'])
-    out = ['# == @deepseek-ai/dsh-base'] + ['- id: %s\n  name: x' % i for i in ids]
+    out = ['# == @deepseek-ai/dsh-base'] + [entry_block(i) for i in ids]
     out += ['# == @deepseek-ai/dsh-base, patched by ' + patch_path, '- id: tool-bash\n  name: x\n  disabled: true']
     if case == 'user_layer':
         out += ['# == /home/u/.dsh/profiles/headless/cordis.patch.yml', '- id: tool-fs\n  name: x']
@@ -677,6 +689,15 @@ class RunnerTests(unittest.TestCase):
         self.assertNotIn("effective_settings_unavailable", record)
         self.assertEqual((record["effective_model"], record["effective_effort"],
                           record["effective_sandbox"]), ("gpt-test", "low", "read-only"))
+
+    def test_dsh_config_root_parses_folded_and_quoted_yaml(self):
+        text = ("- id: session-persistence-jsonl\n  name: x\n  config:\n    root: >-\n"
+                "      /tmp/run/dsh-sessions\n"
+                "- id: storage-json\n  name: x\n  config:\n    root: \"/tmp/run/dsh-storages\"\n")
+        self.assertEqual(runner.dsh_config_root(text, "session-persistence-jsonl"),
+                         "/tmp/run/dsh-sessions")
+        self.assertEqual(runner.dsh_config_root(text, "storage-json"), "/tmp/run/dsh-storages")
+        self.assertIsNone(runner.dsh_config_root(text, "missing"))
 
     def test_failures_never_approve_and_keep_diagnostics(self):
         for host in ("claude", "codex"):
@@ -2552,6 +2573,7 @@ class DeepSeekTests(unittest.TestCase):
     def test_profile_composition_is_verified_before_launch(self):
         for case, message in (("user_layer", "non-vendor layer"), ("extra_plugin", "hooks-claude-code"),
                               ("dump_fail", "--dump-config failed"), ("dump_patch_warn", "unknown plugin id"),
+                              ("missing_redirect", "root redirect"),
                               ("authorization", "authorization"), ("deepseek-account", "deepseek-account")):
             with self.subTest(case=case):
                 code, record, _, _ = self.call(case=case)

@@ -16,10 +16,15 @@ patch. `dsh --dump-config` showed both patched roots. A headless run then failed
 expected `MISSING_CREDENTIAL`, after writing session directories under `RUN_DIR/dsh-sessions`
 and two projection records under `RUN_DIR/dsh-storages/session_projcache/sessions/`. A
 before/after file listing of the temporary `$DSH_HOME` showed no new files and no
-`sessions` or `storages` directory. This exercises the pre-model failure path, including the
-projection writer; a completed model turn was not exercised, so completed-run behavior rests
-on the fake-dsh contract tests plus this composition check. The probe directory was removed
-afterwards.
+`sessions` or `storages` directory. `dsh_check_config` now refuses a composed profile whose
+two roots are not the `RUN_DIR` ones, so a renamed config key also fails before launch.
+
+A completed live canary then ran the same dsh **0.2.1-rc.2** inspection on a disposable repo
+with a temporary `DSH_HOME`: `status=completed`, 5 tool calls, 22.7 s, APPROVED. It wrote one
+session directory under `RUN_DIR/dsh-sessions` and one projection record under
+`RUN_DIR/dsh-storages`; the only new file under `DSH_HOME` was `.anonymous-user-id`, and no
+`sessions`, `storages`, `attachments` or cache directory appeared. The keyless probe
+directory was removed; the completed canary's artifacts were kept as temporary evidence.
 
 ## DeepSeek Harness host (2026-10-22, AGE-133 follow-up)
 

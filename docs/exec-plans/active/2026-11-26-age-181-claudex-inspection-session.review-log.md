@@ -68,4 +68,47 @@
   skipped); `python3 scripts/validate.py` passed. The probe directory was removed.
 - **Next:** commit this snapshot and run a fresh Claude inspection against `e0fd16b`.
 
+### Round 4 — Claude inspection (fresh) — REVISE
+
+- **Result:** `/var/folders/m8/4hrqm2bj12g979q4vvks3_q00000gn/T/claudex-c0uw9lfb/result.json`;
+  base `e0fd16b`; 118.3 s; about $0.91; observed `claude-opus-5-5`;
+  `assurance=cross_provider`; session `33893c7e-38f1-4aa4-9a30-280f5bc7d40a`.
+- **Findings and dispositions (all ACCEPTED):**
+  - **AGE181-I1 (medium):** no completed dsh run had exercised the other enabled per-session
+    writers; the docs overclaimed "never becomes a row under `~/.dsh`". Fix: enumerate the
+    `dshHomePath` entries and run a completed authenticated canary with a temporary
+    `DSH_HOME`.
+  - **AGE181-I2 (low):** `dsh_check_config` did not verify that the redirect roots survived
+    composition. Fix: parse both roots from `--dump-config` and refuse a missing or wrong
+    one before launch.
+  - **AGE181-I3 (low):** the whole `storage-json` backend is redirected; the other storage
+    domains were not listed. Fix: record the top-level domains and confirm the `workspace`
+    plugin is not in the headless composition.
+  - **AGE181-I4 (low):** the compatibility baseline did not state the minimum CLI versions
+    for `--no-session-persistence` / `--ephemeral`. Fix: name the verified versions.
+
+### Round 5 — fixes applied
+
+- **I1:** the enabled `dshHomePath` entries are only `session-persistence-jsonl` and
+  `storage-json`; `spill-local` uses the system temp directory, `session-query-sqlite` is
+  `:memory:`, `session-checkpoint-policy` flushes the redirected session log,
+  `image-offload` keeps no store, `attachment-local` writes only attached image bytes, and
+  `workspace` is not mounted. A completed authenticated dsh inspection canary on a
+  disposable repo then finished `completed`/APPROVED with 5 tool calls in 22.7 s. It wrote
+  one session directory and one projection record under the run artifacts; the only new
+  file under the temporary `DSH_HOME` was `.anonymous-user-id`, with no `sessions`,
+  `storages`, `attachments` or cache directory.
+- **I2:** `dsh_check_config` now parses `session-persistence-jsonl` and `storage-json` roots
+  from `--dump-config` and refuses a missing or wrong root; the fake-dsh
+  `missing_redirect` case tests the refusal, and `dsh_config_root` is tested for folded and
+  quoted YAML values.
+- **I3:** the plan records the two storage domains and the headless composition;
+  `runtime.md` names the only `dshHomePath` entries.
+- **I4:** `runtime.md` names Claude Code 2.1.332 and Codex CLI 0.171.0 as the verified
+  inspection-flag versions.
+- **Verification:** `python3 -m unittest discover -s tests -v` ran 146 tests, OK (1
+  skipped); `python3 scripts/validate.py` passed. The completed canary artifacts are kept
+  under `/tmp/age181-live` as temporary evidence.
+- **Next:** commit this snapshot and run a fresh Claude inspection against `e0fd16b`.
+
 

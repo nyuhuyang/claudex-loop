@@ -44,6 +44,18 @@ other inspection findings.
       `ctx.storageDomain` and writes `<root>/session_projcache/sessions/<id>.json`.
 - [x] `~/.dsh/storages/session_projcache/sessions/` held 248 records on 2026-11-26, while
       `~/.dsh/sessions/` held 222 session directories. The cache outlives the session log.
+- [x] Other enabled headless writers do not use `dshHomePath`: `spill-local` uses
+      `os.tmpdir()`, `session-query-sqlite` is `:memory:` with `openAt: never`,
+      `session-checkpoint-policy` flushes the redirected session log, `image-offload` keeps
+      no store, `attachment-local` writes only attached image bytes under
+      `DSH_HOME/attachments`, and `workspace` is absent from the headless composition.
+- [x] `~/.dsh/storages` contains only `session_projcache/` and a web-only
+      `workspace.json`; the headless reviewer reads the projection cache, not the workspace
+      unit.
+- [x] A completed live dsh inspection (disposable repo, temporary `DSH_HOME`, 5 tool calls,
+      22.7 s, APPROVED) wrote one session directory and one projection record under
+      `RUN_DIR`; the only new file under `DSH_HOME` was `.anonymous-user-id`, and no
+      `sessions`, `storages`, `attachments` or cache directory appeared.
 - [x] The dsh persistence and storage packages document `root` as the only required field
       and say a patch replaces the entry's whole config, so a patch must keep any other
       key it needs.
@@ -97,12 +109,18 @@ other inspection findings.
       artifacts.
 - [x] Unit test: a Codex inspection records `effective_settings_unavailable: "ephemeral"`
       when no rollout exists, and still records the settings when a rollout is present.
+- [x] `dsh_check_config` refuses a composed profile whose redirected root is missing or
+      wrong; `dsh_config_root` parses both folded and quoted dump-config values.
 - [x] Live `dsh --dump-config` probe (temporary `DSH_HOME` under this worktree) shows both
       redirected roots; a keyless headless run wrote session directories under
       `RUN_DIR/dsh-sessions` and two projection records under `RUN_DIR/dsh-storages`, and
       left no new files, `sessions` or `storages` under `$DSH_HOME`.
+- [x] Completed live dsh inspection canary on a disposable repo with a temporary
+      `DSH_HOME`: `status=completed`, 5 tool calls, 22.7 s; one session directory and one
+      projection record under `RUN_DIR`; only `.anonymous-user-id` appeared under
+      `DSH_HOME`, with no `sessions`, `storages`, `attachments` or cache directory.
 - [x] `python3 scripts/validate.py` passes.
-- [x] `python3 -m unittest discover -s tests -v` passes: 145 tests, OK (1 skipped).
+- [x] `python3 -m unittest discover -s tests -v` passes: 146 tests, OK (1 skipped).
 - [ ] Re-inspect the new snapshot with Claude; all findings are resolved or explicitly
       reported.
 - [ ] No test-created files are left in the worktree before the commit.
@@ -116,16 +134,22 @@ other inspection findings.
 - [x] `runner.py`: add `--ephemeral` to the Codex inspection command.
 - [x] `runner.py`: record `effective_settings_unavailable: "ephemeral"` for a Codex
       inspection with no rollout.
+- [x] `runner.py`: verify both redirected roots in `dsh_check_config` and refuse a missing
+      or wrong root before launch.
 - [x] `tests/test_runner.py`: cover the Claude and Codex inspection flags and the untouched
       review/build commands.
 - [x] `tests/test_runner.py`: cover both redirected dsh patch roots from an actual fake-dsh
       run.
 - [x] `tests/test_runner.py`: cover the Codex inspection's deliberate missing-settings
       record.
+- [x] `tests/test_runner.py`: cover the missing-redirect refusal and folded/quoted root
+      parsing.
 - [x] `skills/claudex-loop/references/runtime.md`: document the dsh storage redirect, the
-      Codex `effective_*` trade-off, and the accurate failure-artifact statement.
-- [x] `VALIDATION.md`: narrow the probe claim and record the full-DSH_HOME check.
+      Codex `effective_*` trade-off, the accurate failure-artifact statement, and the
+      minimum inspection CLI versions.
+- [x] `VALIDATION.md`: narrow the probe claim and record the full-DSH_HOME check plus the
+      completed canary.
 - [x] Run validation and the full test suite; record the result.
-- [x] Run the dump-config/keyless probe and remove it.
+- [x] Run the keyless and completed dsh probes; remove their probe directories.
 - [ ] Re-inspect with Claude and log the round.
 - [ ] Mark this plan completed, move it and the review log to `completed/`, and commit.

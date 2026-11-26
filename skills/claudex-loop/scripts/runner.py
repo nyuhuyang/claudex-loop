@@ -1684,6 +1684,10 @@ def dsh_patch(run_dir: Path, model: str | None) -> Path:
     # or leaving it in dshHomePath('sessions'). dsh never resumes, so this loses no state.
     lines.append("- id: session-persistence-jsonl\n  config:\n"
                  f"    root: {json.dumps(str(run_dir / 'dsh-sessions'))}\n")
+    # The projection cache is a second per-session store. It writes one record per session
+    # through storage-json, so the session id remains listable after the JSONL log is gone.
+    lines.append("- id: storage-json\n  config:\n"
+                 f"    root: {json.dumps(str(run_dir / 'dsh-storages'))}\n")
     if model:
         if not re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,63}", model):
             raise RunError("DeepSeek model id must be lowercase letters, digits, dots or hyphens.")
@@ -2486,6 +2490,11 @@ def run(args) -> int:
             run_dir, previous["session_id"] if previous else None, requested_model)
             if args.mode != "build" else parse_result(provider, args.mode, run_dir,
                                                        previous["session_id"] if previous else None))
+        if provider == "codex" and args.mode == "inspect" and not any(
+                key in record for key in ("effective_model", "effective_effort", "effective_sandbox")):
+            # --ephemeral removes the rollout that normally supplies these client-side
+            # settings. Record the deliberate gap instead of letting the fields vanish.
+            record["effective_settings_unavailable"] = "ephemeral"
         if repository_context is not None:
             record["response"]["limitations"].extend(repository_context["omissions"])
         if fallback:

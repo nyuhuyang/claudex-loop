@@ -652,6 +652,32 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertNotIn("effective_model", record)
 
+    def test_codex_inspection_marks_ephemeral_when_settings_are_unavailable(self):
+        # AGE-181: --ephemeral removes the rollout, so the missing evidence must be explicit.
+        with patch.dict(os.environ, {"CODEX_HOME": str(self.root / "missing")}):
+            code, record, path, error = self.invoke("claude", mode="inspect",
+                                                     extra=("--base", self.base))
+        self.assertEqual(code, 0, error)
+        self.assertEqual(record["effective_settings_unavailable"], "ephemeral")
+        self.assertNotIn("effective_model", record)
+        self.assertIn("--ephemeral", json.loads((path.parent / "command.json").read_text()))
+
+    def test_codex_inspection_still_records_settings_when_a_rollout_exists(self):
+        home = self.root / "codex-home"
+        day = home / "sessions" / "2026" / "10" / "14"
+        day.mkdir(parents=True)
+        context = {"type": "turn_context", "payload": {"model": "gpt-test", "effort": "low",
+                                                       "sandbox_policy": {"type": "read-only"}}}
+        (day / f"rollout-2026-10-14T00-00-00-{SESSION}.jsonl").write_text(
+            "\n".join([json.dumps({"type": "session_meta"}), json.dumps(context), ""]), encoding="utf-8")
+        with patch.dict(os.environ, {"CODEX_HOME": str(home)}):
+            code, record, _, error = self.invoke("claude", mode="inspect",
+                                                 extra=("--base", self.base))
+        self.assertEqual(code, 0, error)
+        self.assertNotIn("effective_settings_unavailable", record)
+        self.assertEqual((record["effective_model"], record["effective_effort"],
+                          record["effective_sandbox"]), ("gpt-test", "low", "read-only"))
+
     def test_failures_never_approve_and_keep_diagnostics(self):
         for host in ("claude", "codex"):
             for case in ("exit", "empty", "malformed", "turn_failed"):
@@ -2362,21 +2388,26 @@ class DeepSeekTests(unittest.TestCase):
         self.assertEqual((record["roles"]["inspector"], record["provider"]), ("deepseek", "deepseek"))
         self.assertIsNotNone(record["snapshot"])
 
-    def test_dsh_reviewer_sessions_are_redirected_to_run_artifacts(self):
-        # AGE-181: the stock headless profile writes to ~/.dsh/sessions. The run must keep its
-        # transcript under the run artifacts instead, without deleting anything.
+    def test_dsh_reviewer_stores_are_redirected_to_run_artifacts(self):
+        # AGE-181: the stock headless profile writes to ~/.dsh/sessions and, through
+        # storage-json, to ~/.dsh/storages. The run must keep both under its artifacts.
         for mode in ("review", "inspect"):
             with self.subTest(mode=mode):
                 code, record, _, error = self.call(mode=mode)
                 self.assertEqual(code, 0, error)
                 patch = (self.fake / "patch.yml").read_text()
-                self.assertIn("- id: session-persistence-jsonl\n", patch)
-                self.assertNotIn("- id: session-persistence-jsonl\n  disabled: true", patch)
-                block = patch.split("- id: session-persistence-jsonl\n", 1)[1].split("- id: ", 1)[0]
-                root_line = next(line for line in block.splitlines() if line.strip().startswith("root:"))
-                root = Path(json.loads(root_line.split("root:", 1)[1].strip()))
-                self.assertEqual(root, Path(record["artifacts"]) / "dsh-sessions")
-                self.assertFalse(root.is_relative_to(Path.home() / ".dsh" / "sessions"))
+                for entry, dirname in (("session-persistence-jsonl", "dsh-sessions"),
+                                       ("storage-json", "dsh-storages")):
+                    with self.subTest(mode=mode, entry=entry):
+                        marker = f"- id: {entry}\n"
+                        self.assertIn(marker, patch)
+                        self.assertNotIn(f"- id: {entry}\n  disabled: true", patch)
+                        block = patch.split(marker, 1)[1].split("- id: ", 1)[0]
+                        root_line = next(line for line in block.splitlines()
+                                         if line.strip().startswith("root:"))
+                        root = Path(json.loads(root_line.split("root:", 1)[1].strip()))
+                        self.assertEqual(root, Path(record["artifacts"]) / dirname)
+                        self.assertFalse(root.is_relative_to(Path.home() / ".dsh"))
 
     def test_reviewer_environment_drops_host_session_controls(self):
         ambient = {"DSH_SESSION_ID": "session-host", "DSH_PROFILE": "web",

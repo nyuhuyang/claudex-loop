@@ -92,17 +92,17 @@ other inspection findings.
       `command("claude", "review", ...)` and `command("claude", "build", ...)` do not.
 - [x] Unit test: `command("codex", "inspect", ...)` contains `--ephemeral`;
       `command("codex", "review", ...)` and `command("codex", "build", ...)` do not.
-- [ ] Contract test: a fake-dsh review and inspection write both the
+- [x] Contract test: a fake-dsh review and inspection write both the
       `session-persistence-jsonl` and `storage-json` patch entries with roots under the run
       artifacts.
-- [ ] Unit test: a Codex inspection records `effective_settings_unavailable: "ephemeral"`
+- [x] Unit test: a Codex inspection records `effective_settings_unavailable: "ephemeral"`
       when no rollout exists, and still records the settings when a rollout is present.
-- [ ] Live `dsh --dump-config` probe (temporary `DSH_HOME` under this worktree) shows both
-      redirected roots; a keyless headless run writes its session under
-      `RUN_DIR/dsh-sessions` and leaves `$DSH_HOME/sessions` and `$DSH_HOME/storages`
-      absent.
-- [ ] `python3 scripts/validate.py` passes.
-- [ ] `python3 -m unittest discover -s tests -v` passes.
+- [x] Live `dsh --dump-config` probe (temporary `DSH_HOME` under this worktree) shows both
+      redirected roots; a keyless headless run wrote session directories under
+      `RUN_DIR/dsh-sessions` and two projection records under `RUN_DIR/dsh-storages`, and
+      left no new files, `sessions` or `storages` under `$DSH_HOME`.
+- [x] `python3 scripts/validate.py` passes.
+- [x] `python3 -m unittest discover -s tests -v` passes: 145 tests, OK (1 skipped).
 - [ ] Re-inspect the new snapshot with Claude; all findings are resolved or explicitly
       reported.
 - [ ] No test-created files are left in the worktree before the commit.
@@ -111,21 +111,21 @@ other inspection findings.
 
 - [x] Record the current store counts and CLI flag support under Verified facts.
 - [x] `runner.py`: append the `session-persistence-jsonl` root redirect in `dsh_patch`.
-- [ ] `runner.py`: append the `storage-json` root redirect in `dsh_patch`.
+- [x] `runner.py`: append the `storage-json` root redirect in `dsh_patch`.
 - [x] `runner.py`: add `--no-session-persistence` to the Claude inspection command.
 - [x] `runner.py`: add `--ephemeral` to the Codex inspection command.
-- [ ] `runner.py`: record `effective_settings_unavailable: "ephemeral"` for a Codex
+- [x] `runner.py`: record `effective_settings_unavailable: "ephemeral"` for a Codex
       inspection with no rollout.
 - [x] `tests/test_runner.py`: cover the Claude and Codex inspection flags and the untouched
       review/build commands.
-- [ ] `tests/test_runner.py`: cover both redirected dsh patch roots from an actual fake-dsh
+- [x] `tests/test_runner.py`: cover both redirected dsh patch roots from an actual fake-dsh
       run.
-- [ ] `tests/test_runner.py`: cover the Codex inspection's deliberate missing-settings
+- [x] `tests/test_runner.py`: cover the Codex inspection's deliberate missing-settings
       record.
-- [ ] `skills/claudex-loop/references/runtime.md`: document the dsh storage redirect, the
+- [x] `skills/claudex-loop/references/runtime.md`: document the dsh storage redirect, the
       Codex `effective_*` trade-off, and the accurate failure-artifact statement.
-- [ ] `VALIDATION.md`: narrow the probe claim and record the full-DSH_HOME check.
-- [ ] Run validation and the full test suite; record the result.
-- [ ] Run the dump-config/keyless probe and remove it.
+- [x] `VALIDATION.md`: narrow the probe claim and record the full-DSH_HOME check.
+- [x] Run validation and the full test suite; record the result.
+- [x] Run the dump-config/keyless probe and remove it.
 - [ ] Re-inspect with Claude and log the round.
 - [ ] Mark this plan completed, move it and the review log to `completed/`, and commit.

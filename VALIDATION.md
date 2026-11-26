@@ -5,15 +5,21 @@
 Fake-CLI contract tests cover the fresh-only session policy: Claude inspection carries
 `--no-session-persistence`, Codex inspection carries `--ephemeral`, while review and build
 keep their current commands so review resume still works. A fake-dsh review and inspection
-each write a `session-persistence-jsonl` patch entry whose `root` is
-`RUN_DIR/dsh-sessions`, inside the run artifacts and outside `~/.dsh/sessions`.
+each redirect both per-session stores: `session-persistence-jsonl` to
+`RUN_DIR/dsh-sessions` and `storage-json` to `RUN_DIR/dsh-storages`, inside the run
+artifacts and outside `~/.dsh`. A Codex inspection with no rollout records
+`effective_settings_unavailable: "ephemeral"`; one with a rollout still records the
+effective settings.
 
 A live keyless probe on dsh **0.2.1-rc.2** used a temporary `DSH_HOME` and the generated
-patch. `dsh --dump-config` showed the patched `session-persistence-jsonl` root. A headless
-run then failed with the expected `MISSING_CREDENTIAL`, but it had already written both
-session directories under `RUN_DIR/dsh-sessions`; nothing appeared under
-`$DSH_HOME/sessions`. That covers the failed-run case as well as a completed one, and the
-probe directory was removed afterwards.
+patch. `dsh --dump-config` showed both patched roots. A headless run then failed with the
+expected `MISSING_CREDENTIAL`, after writing session directories under `RUN_DIR/dsh-sessions`
+and two projection records under `RUN_DIR/dsh-storages/session_projcache/sessions/`. A
+before/after file listing of the temporary `$DSH_HOME` showed no new files and no
+`sessions` or `storages` directory. This exercises the pre-model failure path, including the
+projection writer; a completed model turn was not exercised, so completed-run behavior rests
+on the fake-dsh contract tests plus this composition check. The probe directory was removed
+afterwards.
 
 ## DeepSeek Harness host (2026-10-22, AGE-133 follow-up)
 

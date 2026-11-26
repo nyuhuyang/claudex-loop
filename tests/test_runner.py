@@ -243,16 +243,20 @@ if '--dump-config' in sys.argv:
         print('dsh: [p.yml] patch: entry "tool-working-directory" not found', file=sys.stderr)
     patch_path = sys.argv[sys.argv.index('--patch') + 1]
     patch_text = pathlib.Path(patch_path).read_text()
-    def patch_root(entry):
+    def patch_value(entry, key):
         block = patch_text.split('- id: ' + entry + '\n', 1)[1].split('- id: ', 1)[0]
-        line = next(line for line in block.splitlines() if line.strip().startswith('root:'))
-        return json.loads(line.split('root:', 1)[1].strip())
+        line = next(line for line in block.splitlines() if line.strip().startswith(key + ':'))
+        return json.loads(line.split(key + ':', 1)[1].strip())
     def entry_block(entry):
         block = '- id: %s\n  name: x' % entry
-        if entry in ('session-persistence-jsonl', 'storage-json'):
-            root = '/home/u/.dsh/storages' if (case == 'missing_redirect' and entry == 'storage-json') \
-                else patch_root(entry)
-            block += '\n  config:\n    root: ' + json.dumps(root)
+        if entry in ('session-persistence-jsonl', 'storage-json', 'attachment-local'):
+            key = 'dshHome' if entry == 'attachment-local' else 'root'
+            value = patch_value(entry, key)
+            if case == 'missing_redirect' and entry == 'storage-json':
+                value = '/home/u/.dsh/storages'
+            if case == 'missing_redirect' and entry == 'attachment-local':
+                value = '/home/u/.dsh'
+            block += '\n  config:\n    %s: %s' % (key, json.dumps(value))
         return block
     ids = json.loads(os.environ['FAKE_DSH_IDS'])
     out = ['# == @deepseek-ai/dsh-base'] + [entry_block(i) for i in ids]
@@ -693,10 +697,13 @@ class RunnerTests(unittest.TestCase):
     def test_dsh_config_root_parses_folded_and_quoted_yaml(self):
         text = ("- id: session-persistence-jsonl\n  name: x\n  config:\n    root: >-\n"
                 "      /tmp/run/dsh-sessions\n"
-                "- id: storage-json\n  name: x\n  config:\n    root: \"/tmp/run/dsh-storages\"\n")
+                "- id: storage-json\n  name: x\n  config:\n    root: \"/tmp/run/dsh-storages\"\n"
+                "- id: attachment-local\n  name: x\n  config:\n    dshHome: \"/tmp/run/dsh-attachments\"\n")
         self.assertEqual(runner.dsh_config_root(text, "session-persistence-jsonl"),
                          "/tmp/run/dsh-sessions")
         self.assertEqual(runner.dsh_config_root(text, "storage-json"), "/tmp/run/dsh-storages")
+        self.assertEqual(runner.dsh_config_value(text, "attachment-local", "dshHome"),
+                         "/tmp/run/dsh-attachments")
         self.assertIsNone(runner.dsh_config_root(text, "missing"))
 
     def test_failures_never_approve_and_keep_diagnostics(self):
@@ -2410,23 +2417,25 @@ class DeepSeekTests(unittest.TestCase):
         self.assertIsNotNone(record["snapshot"])
 
     def test_dsh_reviewer_stores_are_redirected_to_run_artifacts(self):
-        # AGE-181: the stock headless profile writes to ~/.dsh/sessions and, through
-        # storage-json, to ~/.dsh/storages. The run must keep both under its artifacts.
+        # AGE-181: the stock headless profile writes to ~/.dsh/sessions, ~/.dsh/storages and,
+        # for an image read, ~/.dsh/attachments. The run must keep all three under its artifacts.
         for mode in ("review", "inspect"):
             with self.subTest(mode=mode):
                 code, record, _, error = self.call(mode=mode)
                 self.assertEqual(code, 0, error)
                 patch = (self.fake / "patch.yml").read_text()
-                for entry, dirname in (("session-persistence-jsonl", "dsh-sessions"),
-                                       ("storage-json", "dsh-storages")):
+                for entry, dirname, key in (
+                        ("session-persistence-jsonl", "dsh-sessions", "root"),
+                        ("storage-json", "dsh-storages", "root"),
+                        ("attachment-local", "dsh-attachments", "dshHome")):
                     with self.subTest(mode=mode, entry=entry):
                         marker = f"- id: {entry}\n"
                         self.assertIn(marker, patch)
                         self.assertNotIn(f"- id: {entry}\n  disabled: true", patch)
                         block = patch.split(marker, 1)[1].split("- id: ", 1)[0]
                         root_line = next(line for line in block.splitlines()
-                                         if line.strip().startswith("root:"))
-                        root = Path(json.loads(root_line.split("root:", 1)[1].strip()))
+                                         if line.strip().startswith(key + ":"))
+                        root = Path(json.loads(root_line.split(key + ":", 1)[1].strip()))
                         self.assertEqual(root, Path(record["artifacts"]) / dirname)
                         self.assertFalse(root.is_relative_to(Path.home() / ".dsh"))
 
@@ -2573,7 +2582,7 @@ class DeepSeekTests(unittest.TestCase):
     def test_profile_composition_is_verified_before_launch(self):
         for case, message in (("user_layer", "non-vendor layer"), ("extra_plugin", "hooks-claude-code"),
                               ("dump_fail", "--dump-config failed"), ("dump_patch_warn", "unknown plugin id"),
-                              ("missing_redirect", "root redirect"),
+                              ("missing_redirect", "redirect"),
                               ("authorization", "authorization"), ("deepseek-account", "deepseek-account")):
             with self.subTest(case=case):
                 code, record, _, _ = self.call(case=case)

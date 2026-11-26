@@ -47,8 +47,9 @@ other inspection findings.
 - [x] Other enabled headless writers do not use `dshHomePath`: `spill-local` uses
       `os.tmpdir()`, `session-query-sqlite` is `:memory:` with `openAt: never`,
       `session-checkpoint-policy` flushes the redirected session log, `image-offload` keeps
-      no store, `attachment-local` writes only attached image bytes under
-      `DSH_HOME/attachments`, and `workspace` is absent from the headless composition.
+      no store, and `workspace` is absent from the headless composition.
+- [x] `attachment-local` takes a `dshHome` and would write an image read to
+      `DSH_HOME/attachments/v1`; the patch redirects that home to `RUN_DIR/dsh-attachments`.
 - [x] `~/.dsh/storages` contains only `session_projcache/` and a web-only
       `workspace.json`; the headless reviewer reads the projection cache, not the workspace
       unit.
@@ -70,11 +71,12 @@ other inspection findings.
 
 ## Decisions
 
-1. **dsh: redirect both per-session stores into the run artifacts.** `dsh_patch` adds
-   `- id: session-persistence-jsonl` with `config.root = RUN_DIR/dsh-sessions` and
-   `- id: storage-json` with `config.root = RUN_DIR/dsh-storages`. The transcript and the
-   projection record stay recoverable in the run directory (and under `--artifacts`), but
-   never land under `~/.dsh`. No deletion code is added.
+1. **dsh: redirect all three per-session stores into the run artifacts.** `dsh_patch` adds
+   `- id: session-persistence-jsonl` with `config.root = RUN_DIR/dsh-sessions`,
+   `- id: storage-json` with `config.root = RUN_DIR/dsh-storages`, and
+   `- id: attachment-local` with `config.dshHome = RUN_DIR/dsh-attachments`. The transcript,
+   projection record and any image byte stay recoverable in the run directory (and under
+   `--artifacts`), but never land under `~/.dsh`. No deletion code is added.
 2. **Claude inspection: `--no-session-persistence`.** Inspection is fresh-only, so the
    flag cannot break a resume.
 3. **Codex inspection: `--ephemeral`.** Same reasoning. Because the rollout is absent, the
@@ -104,15 +106,15 @@ other inspection findings.
       `command("claude", "review", ...)` and `command("claude", "build", ...)` do not.
 - [x] Unit test: `command("codex", "inspect", ...)` contains `--ephemeral`;
       `command("codex", "review", ...)` and `command("codex", "build", ...)` do not.
-- [x] Contract test: a fake-dsh review and inspection write both the
-      `session-persistence-jsonl` and `storage-json` patch entries with roots under the run
-      artifacts.
+- [x] Contract test: a fake-dsh review and inspection write all three redirect entries
+      (`session-persistence-jsonl`, `storage-json`, `attachment-local`) with roots/homes
+      under the run artifacts.
 - [x] Unit test: a Codex inspection records `effective_settings_unavailable: "ephemeral"`
       when no rollout exists, and still records the settings when a rollout is present.
-- [x] `dsh_check_config` refuses a composed profile whose redirected root is missing or
-      wrong; `dsh_config_root` parses both folded and quoted dump-config values.
-- [x] Live `dsh --dump-config` probe (temporary `DSH_HOME` under this worktree) shows both
-      redirected roots; a keyless headless run wrote session directories under
+- [x] `dsh_check_config` refuses a composed profile whose redirect is missing or wrong;
+      `dsh_config_value` parses folded and quoted `root` and `dshHome` values.
+- [x] Live `dsh --dump-config` probe (temporary `DSH_HOME` under this worktree) shows the
+      three redirected roots; a keyless headless run wrote session directories under
       `RUN_DIR/dsh-sessions` and two projection records under `RUN_DIR/dsh-storages`, and
       left no new files, `sessions` or `storages` under `$DSH_HOME`.
 - [x] Completed live dsh inspection canary on a disposable repo with a temporary
@@ -121,6 +123,8 @@ other inspection findings.
       `DSH_HOME`, with no `sessions`, `storages`, `attachments` or cache directory.
 - [x] `python3 scripts/validate.py` passes.
 - [x] `python3 -m unittest discover -s tests -v` passes: 146 tests, OK (1 skipped).
+- [x] The Claude and Codex inspection flags are fake-CLI and local `--help` evidence only;
+      VALIDATION.md states that explicitly.
 - [ ] Re-inspect the new snapshot with Claude; all findings are resolved or explicitly
       reported.
 - [ ] No test-created files are left in the worktree before the commit.
@@ -130,26 +134,29 @@ other inspection findings.
 - [x] Record the current store counts and CLI flag support under Verified facts.
 - [x] `runner.py`: append the `session-persistence-jsonl` root redirect in `dsh_patch`.
 - [x] `runner.py`: append the `storage-json` root redirect in `dsh_patch`.
+- [x] `runner.py`: append the `attachment-local` `dshHome` redirect in `dsh_patch`.
 - [x] `runner.py`: add `--no-session-persistence` to the Claude inspection command.
 - [x] `runner.py`: add `--ephemeral` to the Codex inspection command.
 - [x] `runner.py`: record `effective_settings_unavailable: "ephemeral"` for a Codex
       inspection with no rollout.
-- [x] `runner.py`: verify both redirected roots in `dsh_check_config` and refuse a missing
-      or wrong root before launch.
+- [x] `runner.py`: verify all three dsh redirects in `dsh_check_config` and refuse a missing
+      or wrong value before launch.
 - [x] `tests/test_runner.py`: cover the Claude and Codex inspection flags and the untouched
       review/build commands.
-- [x] `tests/test_runner.py`: cover both redirected dsh patch roots from an actual fake-dsh
+- [x] `tests/test_runner.py`: cover all three redirected dsh stores from an actual fake-dsh
       run.
 - [x] `tests/test_runner.py`: cover the Codex inspection's deliberate missing-settings
       record.
-- [x] `tests/test_runner.py`: cover the missing-redirect refusal and folded/quoted root
-      parsing.
-- [x] `skills/claudex-loop/references/runtime.md`: document the dsh storage redirect, the
+- [x] `tests/test_runner.py`: cover the missing-redirect refusal and folded/quoted `root`
+      and `dshHome` parsing.
+- [x] `skills/claudex-loop/references/runtime.md`: document the dsh store redirects, the
       Codex `effective_*` trade-off, the accurate failure-artifact statement, and the
       minimum inspection CLI versions.
-- [x] `VALIDATION.md`: narrow the probe claim and record the full-DSH_HOME check plus the
-      completed canary.
+- [x] `VALIDATION.md`: narrow the probe claim, mark Claude/Codex flags as fake-CLI-only, and
+      record the full-DSH_HOME check plus the completed canary.
 - [x] Run validation and the full test suite; record the result.
-- [x] Run the keyless and completed dsh probes; remove their probe directories.
+- [x] Run the keyless dsh probe; remove its probe directory.
+- [x] Run the completed dsh canary; keep its artifacts under `/tmp/age181-live` as
+      temporary evidence.
 - [ ] Re-inspect with Claude and log the round.
 - [ ] Mark this plan completed, move it and the review log to `completed/`, and commit.

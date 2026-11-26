@@ -111,4 +111,33 @@
   under `/tmp/age181-live` as temporary evidence.
 - **Next:** commit this snapshot and run a fresh Claude inspection against `e0fd16b`.
 
+### Round 6 — Claude inspection (fresh) — APPROVED with three low findings
+
+- **Result:** `/var/folders/m8/4hrqm2bj12g979q4vvks3_q00000gn/T/claudex-qw2brz2e/result.json`;
+  base `e0fd16b`; 123.2 s; about $0.86; observed `claude-opus-5-5`;
+  `assurance=cross_provider`; session `394980b9-c80f-4e4e-99b9-94012524da78`.
+- **Verdict:** APPROVED. The reviewer confirmed both redirects, the root check, the
+  fresh-only flags, the Codex marker and that credentials live outside `storage-json`.
+- **Findings and dispositions (all ACCEPTED):**
+  - **AGE181-V1 (low):** `read_image` could still copy bytes into `~/.dsh/attachments`
+    before the audit rejects the call. Fix: redirect `attachment-local` through its
+    `dshHome` and verify it in `dsh_check_config`.
+  - **AGE181-V2 (low):** the Claude and Codex flags have no live evidence. Fix: mark them
+    fake-CLI and local `--help` evidence only in `VALIDATION.md`.
+  - **AGE181-V3 (low):** the plan said probe directories were removed while the completed
+    canary artifacts were kept. Fix: split the item and record the retained location.
+
+### Round 7 — fixes applied
+
+- **V1:** `dsh_patch` now sets `attachment-local` `dshHome` to `RUN_DIR/dsh-attachments`;
+  `dsh_check_config` verifies that value along with the two `root` values, and the fake-dsh
+  tests cover the third entry and a missing redirect.
+- **V2:** `VALIDATION.md` now says the Claude and Codex inspection flags are fake-CLI and
+  local `--help` evidence only.
+- **V3:** the plan has separate checkboxes for the removed keyless probe and the retained
+  completed-canary artifacts.
+- **Verification:** `python3 -m unittest discover -s tests -v` ran 146 tests, OK (1
+  skipped); `python3 scripts/validate.py` passed.
+- **Next:** commit this snapshot and run a fresh Claude inspection against `e0fd16b`.
+
 

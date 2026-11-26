@@ -1688,6 +1688,10 @@ def dsh_patch(run_dir: Path, model: str | None) -> Path:
     # through storage-json, so the session id remains listable after the JSONL log is gone.
     lines.append("- id: storage-json\n  config:\n"
                  f"    root: {json.dumps(str(run_dir / 'dsh-storages'))}\n")
+    # A reviewer that reads an image can make dsh copy the bytes into its attachment store
+    # before the post-run audit rejects the call. Keep those bytes in the artifacts too.
+    lines.append("- id: attachment-local\n  config:\n"
+                 f"    dshHome: {json.dumps(str(run_dir / 'dsh-attachments'))}\n")
     if model:
         if not re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,63}", model):
             raise RunError("DeepSeek model id must be lowercase letters, digits, dots or hyphens.")
@@ -1706,12 +1710,12 @@ def dsh_command(mode: str, run_dir: Path, model: str | None, session: str | None
     return ["--profile", "headless", "--patch", str(dsh_patch(run_dir, model)), "--json", "-"]
 
 
-def dsh_config_root(text: str, entry: str) -> str | None:
-    """Read one entry's patched ``config.root`` from ``dsh --dump-config`` output."""
+def dsh_config_value(text: str, entry: str, key: str = "root") -> str | None:
+    """Read one entry's patched config value from ``dsh --dump-config`` output."""
     for block in re.split(r"^(?=- id: )", text, flags=re.M):
         if not re.match(rf"- id: {re.escape(entry)}\s*$", block, re.M):
             continue
-        match = re.search(r"^    root:\s*(.*)$", block, re.M)
+        match = re.search(rf"^    {re.escape(key)}:\s*(.*)$", block, re.M)
         if not match:
             return None
         value = match.group(1).strip()
@@ -1727,11 +1731,16 @@ def dsh_config_root(text: str, entry: str) -> str | None:
     return None
 
 
+def dsh_config_root(text: str, entry: str) -> str | None:
+    """Read one entry's patched ``config.root`` from ``dsh --dump-config`` output."""
+    return dsh_config_value(text, entry, "root")
+
+
 def dsh_check_config(prefix: list[str], run_dir: Path, repo: Path, env: dict) -> int:
     """Refuse a composed profile with a non-vendor layer or any unexpected enabled plugin.
 
     The --patch overlay only disables known ids; profile and home layers load before it and could
-    add hooks or replacement tools that never appear as headless tool_call events. The two
+    add hooks or replacement tools that never appear as headless tool_call events. The
     per-session stores must also show the RUN_DIR roots, or a renamed config key would let a
     completed run write to the user's home again.
     """
@@ -1760,11 +1769,12 @@ def dsh_check_config(prefix: list[str], run_dir: Path, repo: Path, env: dict) ->
     unexpected = sorted(set(enabled) - DSH_ENABLED_ALLOWLIST)
     if unexpected:
         raise RunError(f"dsh profile enables unverified plugins: {', '.join(unexpected)}.")
-    for entry, folder in (("session-persistence-jsonl", "dsh-sessions"),
-                          ("storage-json", "dsh-storages")):
-        root = dsh_config_root(text, entry)
-        if root is None or (run_dir / folder).resolve() != Path(root).resolve():
-            raise RunError(f"dsh did not apply the {entry} root redirect; refusing before launch.")
+    for entry, folder, key in (("session-persistence-jsonl", "dsh-sessions", "root"),
+                               ("storage-json", "dsh-storages", "root"),
+                               ("attachment-local", "dsh-attachments", "dshHome")):
+        value = dsh_config_value(text, entry, key)
+        if value is None or (run_dir / folder).resolve() != Path(value).resolve():
+            raise RunError(f"dsh did not apply the {entry} redirect; refusing before launch.")
     return len(enabled)
 
 

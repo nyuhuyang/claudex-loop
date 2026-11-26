@@ -4,27 +4,32 @@
 
 Fake-CLI contract tests cover the fresh-only session policy: Claude inspection carries
 `--no-session-persistence`, Codex inspection carries `--ephemeral`, while review and build
-keep their current commands so review resume still works. A fake-dsh review and inspection
-each redirect both per-session stores: `session-persistence-jsonl` to
-`RUN_DIR/dsh-sessions` and `storage-json` to `RUN_DIR/dsh-storages`, inside the run
-artifacts and outside `~/.dsh`. A Codex inspection with no rollout records
-`effective_settings_unavailable: "ephemeral"`; one with a rollout still records the
-effective settings.
+keep their current commands so review resume still works. The Claude and Codex inspection
+flags are fake-CLI and local `--help` evidence only; no live inspection with the new flags
+was run. A fake-dsh review and inspection redirect all three dsh stores:
+`session-persistence-jsonl` to `RUN_DIR/dsh-sessions`, `storage-json` to
+`RUN_DIR/dsh-storages`, and `attachment-local` (its `dshHome`) to
+`RUN_DIR/dsh-attachments`, inside the run artifacts and outside `~/.dsh`. A Codex inspection
+with no rollout records `effective_settings_unavailable: "ephemeral"`; one with a rollout
+still records the effective settings.
 
 A live keyless probe on dsh **0.2.1-rc.2** used a temporary `DSH_HOME` and the generated
-patch. `dsh --dump-config` showed both patched roots. A headless run then failed with the
-expected `MISSING_CREDENTIAL`, after writing session directories under `RUN_DIR/dsh-sessions`
-and two projection records under `RUN_DIR/dsh-storages/session_projcache/sessions/`. A
-before/after file listing of the temporary `$DSH_HOME` showed no new files and no
-`sessions` or `storages` directory. `dsh_check_config` now refuses a composed profile whose
-two roots are not the `RUN_DIR` ones, so a renamed config key also fails before launch.
+patch. `dsh --dump-config` showed the three patched roots. A headless run then failed with
+the expected `MISSING_CREDENTIAL`, after writing session directories under
+`RUN_DIR/dsh-sessions` and two projection records under
+`RUN_DIR/dsh-storages/session_projcache/sessions/`. A before/after file listing of the
+temporary `$DSH_HOME` showed no new files and no `sessions` or `storages` directory.
+`dsh_check_config` now refuses a composed profile whose redirects are not the `RUN_DIR` ones,
+so a renamed config key also fails before launch.
 
 A completed live canary then ran the same dsh **0.2.1-rc.2** inspection on a disposable repo
 with a temporary `DSH_HOME`: `status=completed`, 5 tool calls, 22.7 s, APPROVED. It wrote one
 session directory under `RUN_DIR/dsh-sessions` and one projection record under
 `RUN_DIR/dsh-storages`; the only new file under `DSH_HOME` was `.anonymous-user-id`, and no
-`sessions`, `storages`, `attachments` or cache directory appeared. The keyless probe
-directory was removed; the completed canary's artifacts were kept as temporary evidence.
+`sessions`, `storages`, `attachments` or cache directory appeared. The canary did not read
+an image, so the `attachment-local` redirect is config- and contract-verified rather than
+exercised live. The keyless probe directory was removed; the completed canary's artifacts
+were kept as temporary evidence.
 
 ## DeepSeek Harness host (2026-10-22, AGE-133 follow-up)
 

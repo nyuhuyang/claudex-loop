@@ -89,10 +89,10 @@ other inspection findings.
    Inspection is fresh-only, so the flag cannot break a resume. It also uses
    `--output-format stream-json --verbose` so a timeout or interruption leaves the partial
    event stream in `stdout.txt`; review keeps its JSON envelope and its resumable session.
-3. **Codex inspection: `--ephemeral`.** Same reasoning. Because the rollout is absent, the
-   record adds `effective_settings_unavailable: "ephemeral"` when no `effective_*` field
-   was read. If a rollout is nevertheless found, the record keeps the settings and sets
-   `ephemeral_rollout_found: true` so the persistence regression is visible.
+3. **Codex inspection: `--ephemeral`.** Same reasoning. When no rollout file exists for
+   the thread, the record adds `effective_settings_unavailable: "ephemeral"`. If a rollout
+   file is found, on success or failure, the record sets `ephemeral_rollout_found: true`
+   and keeps any settings it can read, so the persistence regression is visible.
 4. **Review keeps its session.** Claude and Codex plan reviews resume that exact session in
    the next round, so their review commands are unchanged. dsh reviews are redirected
    because dsh never resumes.
@@ -122,7 +122,8 @@ other inspection findings.
 - [x] Unit test: a streamed Claude 429 remains fallback-eligible; a streamed 400 or
       result-text spoof does not.
 - [x] Unit test: a rollout file without a `turn_context` still sets
-      `ephemeral_rollout_found: true`.
+      `ephemeral_rollout_found: true`, and a failed Codex inspection with a rollout also
+      records it.
 - [x] Contract test: a fake-dsh review and inspection write all three redirect entries
       (`session-persistence-jsonl`, `storage-json`, `attachment-local`) with roots/homes
       under the run artifacts, and disable `session-log-deepseek`.
@@ -146,7 +147,7 @@ other inspection findings.
       `session-log-deepseek` with `enabled: false`. The canary did not read an image, so the
       attachment redirect is config- and contract-verified rather than exercised live.
 - [x] `python3 scripts/validate.py` passes.
-- [x] `python3 -m unittest discover -s tests -v` passes: 150 tests, OK (1 skipped).
+- [x] `python3 -m unittest discover -s tests -v` passes: 151 tests, OK (1 skipped).
 - [x] The Claude and Codex inspection flags are fake-CLI and local `--help` evidence only;
       VALIDATION.md states that explicitly.
 - [ ] Re-inspect the new snapshot with Claude; all findings are resolved or explicitly
@@ -166,7 +167,7 @@ other inspection findings.
 - [x] `runner.py`: add `--ephemeral` to the Codex inspection command.
 - [x] `runner.py`: record `effective_settings_unavailable: "ephemeral"` for a Codex
       inspection with no rollout, and `ephemeral_rollout_found: true` whenever a rollout
-      file exists, even without readable settings.
+      file exists, even without readable settings or on a failed run.
 - [x] `runner.py`: verify all three dsh redirects in `dsh_check_config` and refuse a missing
       or wrong value before launch.
 - [x] `runner.py`: disable `session-log-deepseek` in the patch and verify `enabled: false`
@@ -174,7 +175,8 @@ other inspection findings.
 - [x] `tests/test_runner.py`: cover the Claude and Codex inspection flags and the untouched
       review/build commands.
 - [x] `tests/test_runner.py`: cover a timed-out Claude inspection's partial stream, the
-      streamed 429/400/spoof eligibility cases, and the Codex rollout signal.
+      streamed 429/400/spoof eligibility cases, and the Codex rollout signal on success and
+      failure.
 - [x] `tests/test_runner.py`: cover all three redirected dsh stores and the disabled
       session-log upload from an actual fake-dsh run.
 - [x] `tests/test_runner.py`: cover the Codex inspection's deliberate missing-settings

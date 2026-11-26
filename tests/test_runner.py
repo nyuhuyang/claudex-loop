@@ -122,6 +122,12 @@ if case == 'arrow':
 if 'exec' in sys.argv:
     output = pathlib.Path(sys.argv[sys.argv.index('-o')+1])
     output.write_text('Built; proof passed.' if case == 'build' else json.dumps(review))
+    if case == 'turn_failed' and os.environ.get('FAKE_CODEX_ROLLOUT'):
+        home = pathlib.Path(os.environ['CODEX_HOME'])
+        day = home / 'sessions' / '2026' / '10' / '14'
+        day.mkdir(parents=True, exist_ok=True)
+        (day / f'rollout-2026-10-14T00-00-00-{session}.jsonl').write_text(
+            json.dumps({'type':'turn_context', 'payload':{'model':'gpt-test'}}))
     print(json.dumps({'type':'thread.started', 'thread_id':session}))
     if case == 'turn_failed':
         print(json.dumps({'type':'turn.failed', 'error':{'message':'quota'}}))
@@ -737,6 +743,16 @@ class RunnerTests(unittest.TestCase):
         self.assertTrue(record["ephemeral_rollout_found"])
         self.assertNotIn("effective_settings_unavailable", record)
         self.assertNotIn("effective_model", record)
+
+    def test_failed_codex_inspection_flags_a_rollout(self):
+        home = self.root / "codex-home"
+        home.mkdir()
+        with patch.dict(os.environ, {"CODEX_HOME": str(home), "FAKE_CODEX_ROLLOUT": "1"}):
+            code, record, _, error = self.invoke("claude", mode="inspect", case="turn_failed",
+                                                 extra=("--base", self.base))
+        self.assertEqual(code, 1, error)
+        self.assertEqual(record["status"], "failed")
+        self.assertTrue(record["ephemeral_rollout_found"])
 
     def test_dsh_config_root_parses_folded_and_quoted_yaml(self):
         escaped = json.dumps("C:\\tmp\\café")

@@ -308,4 +308,33 @@
   skipped); `python3 scripts/validate.py` passed.
 - **Next:** commit this snapshot and run a fresh Claude inspection against `e0fd16b`.
 
+### Round 20 — Claude inspection (fresh) — APPROVED with three low findings
+
+- **Result:** `/var/folders/m8/4hrqm2bj12g979q4vvks3_q00000gn/T/claudex-5f7pxvw7/result.json`;
+  base `e0fd16b`; 145.6 s; about $1.09; observed `claude-opus-5-5`;
+  `assurance=cross_provider`; session `ff2bff52-3c9e-4ca7-9166-9c132f87c0e9`.
+- **Findings and dispositions (all ACCEPTED):**
+  - **AGE181-R20-1 (low):** plan Decision 3 said the unavailable marker is set when no
+    `effective_*` field is read; the code sets it when no rollout file exists. Fix: reword
+    the decision and state that a rollout without readable settings still gets the
+    `ephemeral_rollout_found` signal.
+  - **AGE181-R20-2 (low):** the rollout signal ran only after a successful parse; a failed
+    Codex inspection that wrote a rollout stayed silent. Fix: read the thread id from
+    `stdout.txt` and mark the rollout on failure too.
+  - **AGE181-R20-3 (low):** the compatibility sentence's "or" implied one flag covers both
+    providers. Fix: say each inspection needs its provider's own flag.
+
+### Round 21 — fixes applied
+
+- **R20-1:** Decision 3 now says the unavailable marker is for a missing rollout file, and
+  a found rollout sets `ephemeral_rollout_found` on success or failure.
+- **R20-2:** `codex_stream_session` reads `thread.started` from a captured stream;
+  `mark_ephemeral_rollout` runs on both the success and failure paths. A fake `turn_failed`
+  run that writes a rollout is tested.
+- **R20-3:** `runtime.md` now says a Claude inspection needs `--no-session-persistence` and
+  a Codex inspection needs `exec --ephemeral`.
+- **Verification:** `python3 -m unittest discover -s tests -v` ran 151 tests, OK (1
+  skipped); `python3 scripts/validate.py` passed.
+- **Next:** commit this snapshot and run a fresh Claude inspection against `e0fd16b`.
+
 

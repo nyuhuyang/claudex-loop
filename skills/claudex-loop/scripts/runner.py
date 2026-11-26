@@ -894,6 +894,34 @@ def codex_rollout_path(session: str) -> Path | None:
         return None
 
 
+def codex_stream_session(run_dir: Path) -> str | None:
+    """Read the thread id from a captured Codex stream, even when parsing the turn failed."""
+    try:
+        for line in (run_dir / "stdout.txt").read_text(encoding="utf-8", errors="replace").splitlines():
+            if not line.strip():
+                continue
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(event, dict) and event.get("type") == "thread.started":
+                value = event.get("thread_id")
+                if isinstance(value, str) and value:
+                    return value
+    except OSError:
+        return None
+    return None
+
+
+def mark_ephemeral_rollout(record: dict, run_dir: Path) -> None:
+    """Record a rollout left by a Codex inspection that was supposed to be ephemeral."""
+    if record.get("provider") != "codex" or record.get("mode") != "inspect":
+        return
+    session = record.get("session_id") or codex_stream_session(run_dir)
+    if session and codex_rollout_path(session) is not None:
+        record["ephemeral_rollout_found"] = True
+
+
 def codex_effective_settings(session: str) -> dict:
     """Best effort: the model, effort and sandbox the Codex client applied (#38).
 
@@ -2579,15 +2607,11 @@ def run(args) -> int:
             run_dir, previous["session_id"] if previous else None, requested_model)
             if args.mode != "build" else parse_result(provider, args.mode, run_dir,
                                                        previous["session_id"] if previous else None))
-        if provider == "codex" and args.mode == "inspect":
-            if codex_rollout_path(record["session_id"]) is not None:
-                # --ephemeral should leave no rollout for this thread. Finding one means the
-                # flag did not take effect and a durable row was written; make that visible.
-                record["ephemeral_rollout_found"] = True
-            else:
-                # The rollout that normally supplies these client-side settings is absent by
-                # design. Record the gap instead of letting the fields vanish silently.
-                record["effective_settings_unavailable"] = "ephemeral"
+        mark_ephemeral_rollout(record, run_dir)
+        if provider == "codex" and args.mode == "inspect" and "ephemeral_rollout_found" not in record:
+            # The rollout that normally supplies these client-side settings is absent by
+            # design. Record the gap instead of letting the fields vanish silently.
+            record["effective_settings_unavailable"] = "ephemeral"
         if repository_context is not None:
             record["response"]["limitations"].extend(repository_context["omissions"])
         if fallback:
@@ -2612,6 +2636,7 @@ def run(args) -> int:
             record["snapshot"] = snapshot(repo, args.base)
         record["status"] = "completed"
     except (RunError, OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+        mark_ephemeral_rollout(record, run_dir)
         failure_kind, eligible = (("confinement_violation", False) if isinstance(exc, ConfinementViolation)
                                   else classify_failure(str(exc), run_dir, provider))
         record.update(status="failed", error=str(exc), failure_kind=failure_kind,

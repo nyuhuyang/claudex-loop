@@ -23,13 +23,13 @@ patch showed the `attachment-local` `dshHome` block as well, and the completed c
 launched through `dsh_check_config`, so the pre-launch check covers all three entries.
 
 A completed live canary then ran the current three-redirect patch on a disposable repo with
-a temporary `DSH_HOME`: `status=completed`, 5 tool calls, 17.8 s, APPROVED. It wrote one
-session directory under `RUN_DIR/dsh-sessions` and one projection record under
-`RUN_DIR/dsh-storages`; no new file appeared under `DSH_HOME`, and no `sessions`, `storages`,
-`attachments` or cache directory existed. The canary did not read an image, so the
-`attachment-local` redirect is config- and contract-verified rather than exercised live. The
-keyless probe directory was removed; the completed canary's artifacts were kept as
-temporary evidence.
+a **fresh** temporary `DSH_HOME`: `status=completed`, 6 tool calls, 17.2 s, APPROVED. It
+wrote one session directory under `RUN_DIR/dsh-sessions` and one projection record under
+`RUN_DIR/dsh-storages`; the only new file under `DSH_HOME` was the non-session
+`.anonymous-user-id`, and no `sessions`, `storages`, `attachments` or cache directory existed.
+The canary did not read an image, so the `attachment-local` redirect is config- and
+contract-verified rather than exercised live. The keyless probe directory was removed; the
+completed canary's artifacts were kept as temporary evidence.
 
 ## DeepSeek Harness host (2026-10-22, AGE-133 follow-up)
 

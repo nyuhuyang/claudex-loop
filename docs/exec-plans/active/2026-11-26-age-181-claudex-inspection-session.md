@@ -55,12 +55,12 @@ other inspection findings.
 - [x] `~/.dsh/storages` contains only `session_projcache/` and a web-only
       `workspace.json`; the headless reviewer reads the projection cache, not the workspace
       unit.
-- [x] A completed live dsh inspection with the current three-redirect patch (disposable
-      repo, temporary `DSH_HOME`, 5 tool calls, 17.8 s, APPROVED) wrote one session
-      directory and one projection record under `RUN_DIR`; no new file appeared under
-      `DSH_HOME`, and no `sessions`, `storages`, `attachments` or cache directory existed.
-      It did not read an image, so the attachment redirect is config- and contract-verified,
-      not exercised live.
+- [x] A completed live dsh inspection with the current three-redirect patch on a **fresh**
+      temporary `DSH_HOME` (disposable repo, 6 tool calls, 17.2 s, APPROVED) wrote one
+      session directory and one projection record under `RUN_DIR`; the only new file under
+      `DSH_HOME` was the non-session `.anonymous-user-id`, and no `sessions`, `storages`,
+      `attachments` or cache directory existed. It did not read an image, so the attachment
+      redirect is config- and contract-verified, not exercised live.
 - [x] The dsh persistence and storage packages document `root` as the only required field
       and say a patch replaces the entry's whole config, so a patch must keep any other
       key it needs.
@@ -127,11 +127,12 @@ other inspection findings.
       with the two-store patch wrote its stores under `RUN_DIR` and left `$DSH_HOME` clean;
       see review-log Round 3.
 - [x] Completed live dsh inspection canary with the current three-redirect patch on a
-      disposable repo with a temporary `DSH_HOME`: `status=completed`, 5 tool calls, 17.8 s,
-      APPROVED; one session directory and one projection record under `RUN_DIR`; no new
-      file under `DSH_HOME` and no `sessions`, `storages`, `attachments` or cache directory.
-      The canary did not read an image, so the attachment redirect is config- and
-      contract-verified rather than exercised live.
+      disposable repo with a **fresh** temporary `DSH_HOME`: `status=completed`, 6 tool
+      calls, 17.2 s, APPROVED; one session directory and one projection record under
+      `RUN_DIR`; the only new file under `DSH_HOME` was the non-session `.anonymous-user-id`,
+      and no `sessions`, `storages`, `attachments` or cache directory existed. The canary did
+      not read an image, so the attachment redirect is config- and contract-verified rather
+      than exercised live.
 - [x] `python3 scripts/validate.py` passes.
 - [x] `python3 -m unittest discover -s tests -v` passes: 146 tests, OK (1 skipped).
 - [x] The Claude and Codex inspection flags are fake-CLI and local `--help` evidence only;
@@ -167,7 +168,8 @@ other inspection findings.
       record the full-DSH_HOME check plus the completed canary.
 - [x] Run validation and the full test suite; record the result.
 - [x] Run the keyless dsh probe; remove its probe directory.
-- [x] Run the completed dsh canary with the current three-redirect patch; keep its artifacts
-      under `/tmp/age181-live/artifacts2` as temporary evidence.
+- [x] Run the completed dsh canary with the current three-redirect patch on a fresh
+      `DSH_HOME`; keep its artifacts under `/tmp/age181-live/artifacts3` as temporary
+      evidence.
 - [ ] Re-inspect with Claude and log the round.
 - [ ] Mark this plan completed, move it and the review log to `completed/`, and commit.

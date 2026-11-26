@@ -199,4 +199,32 @@
   skipped); `python3 scripts/validate.py` passed.
 - **Next:** commit this snapshot and run a fresh Claude inspection against `e0fd16b`.
 
+### Round 12 — Claude inspection (fresh) — APPROVED with two low findings
+
+- **Result:** `/var/folders/m8/4hrqm2bj12g979q4vvks3_q00000gn/T/claudex-_53mxozk/result.json`;
+  base `e0fd16b`; 118.2 s; about $0.90; observed `claude-opus-5-5`;
+  `assurance=cross_provider`; session `798c78da-7df7-4154-b1e8-43b29a14e775`.
+- **Findings and dispositions (both ACCEPTED):**
+  - **AGE181-Z1 (low):** `runtime.md` said the three redirected entries are the only enabled
+    headless entries whose config uses `dshHomePath`, but `attachment-local` uses
+    `dshHome`. Fix: describe the entries that actually write per-session data and cite the
+    full fresh-`DSH_HOME` before/after check.
+  - **AGE181-Z2 (low):** the Round 9 canary reused a `DSH_HOME` that already held
+    `.anonymous-user-id`, so "no new file" was not a fresh-home check. Fix: rerun on a fresh
+    home and state the non-session file explicitly.
+
+### Round 13 — fixes applied
+
+- **Z1:** `runtime.md` now names the session log, the projection cache through
+  `storage-json`, and attachment bytes through `attachment-local`'s `dshHome` as the
+  per-session writers; it no longer makes the `dshHomePath` sort claim.
+- **Z2:** a completed canary ran the current patch on a **fresh** `DSH_HOME` (disposable
+  repo): `completed`/APPROVED, 6 tool calls, 17.2 s, session
+  `session-7223c14d-c81c-4ad6-82b1-7ee405bc4861`. It wrote one session directory and one
+  projection record under `RUN_DIR`; the only new file under `DSH_HOME` was
+  `.anonymous-user-id`, with no `sessions`, `storages`, `attachments` or cache directory.
+- **Verification:** `python3 -m unittest discover -s tests -v` ran 146 tests, OK (1
+  skipped); `python3 scripts/validate.py` passed.
+- **Next:** commit this snapshot and run a fresh Claude inspection against `e0fd16b`.
+
 

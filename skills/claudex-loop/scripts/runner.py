@@ -918,7 +918,7 @@ def mark_ephemeral_rollout(record: dict, run_dir: Path) -> None:
     if record.get("provider") != "codex" or record.get("mode") != "inspect":
         return
     session = record.get("session_id") or codex_stream_session(run_dir)
-    if not session:
+    if not session or not valid_session("codex", session):
         return
     if codex_rollout_path(session) is not None:
         record["ephemeral_rollout_found"] = True

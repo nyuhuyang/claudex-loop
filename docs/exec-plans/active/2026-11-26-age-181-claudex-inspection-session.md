@@ -67,6 +67,10 @@ other inspection findings.
       existed. The dump-config shows `session-log-deepseek` with `enabled: false`. It did not
       read an image, so the attachment redirect is config- and contract-verified, not
       exercised live.
+- [x] A final live Claude inspection through this worktree's runner completed/APPROVED:
+      `command.json` contains `stream-json`, `--verbose` and `--no-session-persistence`;
+      `stdout.txt` has 80 stream events including the `result` event; session
+      `0f19393e-dcd5-43ba-a80e-1d428a2f423d`. This closes the live stream/schema gap.
 - [x] The dsh persistence and storage packages document `root` as the only required field
       and say a patch replaces the entry's whole config, so a patch must keep any other
       key it needs.
@@ -133,7 +137,7 @@ other inspection findings.
       under the run artifacts, and disable `session-log-deepseek`.
 - [x] Unit test: a Codex inspection records `effective_settings_unavailable: "ephemeral"`
       when no rollout exists; a rollout that is found keeps the settings and sets
-      `ephemeral_rollout_found: true`.
+      `ephemeral_rollout_found: true`; a malformed thread id gets neither marker.
 - [x] `dsh_check_config` refuses a composed profile whose redirect is missing or wrong;
       `dsh_config_value` decodes folded, single-quoted and JSON-escaped `root` and `dshHome`
       values, including non-ASCII paths. The fake covers both a wrong value and a missing
@@ -151,9 +155,11 @@ other inspection findings.
       `session-log-deepseek` with `enabled: false`. The canary did not read an image, so the
       attachment redirect is config- and contract-verified rather than exercised live.
 - [x] `python3 scripts/validate.py` passes.
-- [x] `python3 -m unittest discover -s tests -v` passes: 152 tests, OK (1 skipped).
-- [x] The Claude and Codex inspection flags are fake-CLI and local `--help` evidence only;
-      VALIDATION.md states that explicitly.
+- [x] `python3 -m unittest discover -s tests -v` passes: 153 tests, OK (1 skipped).
+- [x] A final live Claude inspection through this worktree's runner completed/APPROVED
+      with `stream-json`, `--verbose` and `--no-session-persistence`; `stdout.txt` has 80
+      stream events including the `result` event. Codex inspection still has fake-CLI and
+      local `--help` evidence only, which VALIDATION.md states.
 - [ ] Re-inspect the new snapshot with Claude; all findings are resolved or explicitly
       reported.
 - [ ] No test-created files are left in the worktree before the commit.
@@ -173,6 +179,7 @@ other inspection findings.
       is known and no rollout file exists (success or failure), and
       `ephemeral_rollout_found: true` whenever a rollout file exists, even without readable
       settings.
+- [x] `runner.py`: use only a validated Codex session id for the rollout lookup.
 - [x] `runner.py`: verify all three dsh redirects in `dsh_check_config` and refuse a missing
       or wrong value before launch.
 - [x] `runner.py`: disable `session-log-deepseek` in the patch and verify `enabled: false`
@@ -180,8 +187,8 @@ other inspection findings.
 - [x] `tests/test_runner.py`: cover the Claude and Codex inspection flags and the untouched
       review/build commands.
 - [x] `tests/test_runner.py`: cover a timed-out Claude inspection's partial stream, the
-      streamed 429/400/spoof eligibility cases, and the Codex rollout/missing-rollout signal
-      on success and failure.
+      streamed 429/400/spoof eligibility cases, and the Codex rollout/missing-rollout and
+      malformed-thread-id signals on success and failure.
 - [x] `tests/test_runner.py`: cover all three redirected dsh stores and the disabled
       session-log upload from an actual fake-dsh run.
 - [x] `tests/test_runner.py`: cover the Codex inspection's deliberate missing-settings
@@ -192,11 +199,14 @@ other inspection findings.
       disabled session-log upload, the streaming Claude transcript, the Codex `effective_*`
       trade-off and rollout signal, the accurate failure-artifact statement, the agy
       exception, and the minimum inspection CLI versions.
-- [x] `VALIDATION.md`: narrow the probe claim, mark Claude/Codex flags as fake-CLI-only, and
-      record the full-DSH_HOME check plus the completed canary.
+- [x] `VALIDATION.md`: narrow the probe claim, record the live Claude stream evidence and
+      the Codex fake-CLI-only limit, and add the full-DSH_HOME check plus the dsh canary.
 - [x] Run validation and the full test suite; record the result.
 - [x] Run the keyless dsh probe; remove its probe directory.
 - [x] Run the completed dsh canary with the current patch on a fresh `DSH_HOME`; keep its
       artifacts under `/tmp/age181-live/artifacts4` as temporary evidence.
+- [x] Run the final live Claude inspection through this worktree's runner; record that
+      `command.json` has `stream-json`/`--verbose`/`--no-session-persistence` and the stream
+      contains the `result` event (artifacts under `/tmp/age181-final`).
 - [ ] Re-inspect with Claude and log the round.
 - [ ] Mark this plan completed, move it and the review log to `completed/`, and commit.

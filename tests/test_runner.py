@@ -128,7 +128,8 @@ if 'exec' in sys.argv:
         day.mkdir(parents=True, exist_ok=True)
         (day / f'rollout-2026-10-14T00-00-00-{session}.jsonl').write_text(
             json.dumps({'type':'turn_context', 'payload':{'model':'gpt-test'}}))
-    print(json.dumps({'type':'thread.started', 'thread_id':session}))
+    thread = '*' if os.environ.get('FAKE_CODEX_BAD_THREAD') else session
+    print(json.dumps({'type':'thread.started', 'thread_id':thread}))
     if case == 'turn_failed':
         print(json.dumps({'type':'turn.failed', 'error':{'message':'quota'}}))
     elif case != 'incomplete':
@@ -764,6 +765,20 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(record["status"], "failed")
         self.assertEqual(record["effective_settings_unavailable"], "ephemeral")
         self.assertNotIn("ephemeral_rollout_found", record)
+
+    def test_failed_codex_inspection_ignores_a_malformed_thread_id(self):
+        home = self.root / "codex-home"
+        day = home / "sessions" / "2026" / "10" / "14"
+        day.mkdir(parents=True)
+        (day / "rollout-2026-10-14T00-00-00-other.jsonl").write_text(
+            json.dumps({"type": "turn_context", "payload": {"model": "gpt-test"}}) + "\n",
+            encoding="utf-8")
+        with patch.dict(os.environ, {"CODEX_HOME": str(home), "FAKE_CODEX_BAD_THREAD": "1"}):
+            code, record, _, error = self.invoke("claude", mode="inspect", case="turn_failed",
+                                                 extra=("--base", self.base))
+        self.assertEqual(code, 1, error)
+        self.assertNotIn("ephemeral_rollout_found", record)
+        self.assertNotIn("effective_settings_unavailable", record)
 
     def test_dsh_config_root_parses_folded_and_quoted_yaml(self):
         escaped = json.dumps("C:\\tmp\\café")

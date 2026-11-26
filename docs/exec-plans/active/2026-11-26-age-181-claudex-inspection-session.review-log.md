@@ -364,4 +364,28 @@
   skipped); `python3 scripts/validate.py` passed.
 - **Next:** run the final inspection through this worktree's runner to close RV-1 live.
 
+### Round 24 — Claude inspection via this worktree's runner — APPROVED with one low finding
+
+- **Result:** `/private/tmp/age181-final/claudex-v6lbffer/result.json`; base `e0fd16b`;
+  94.6 s; about $0.81; observed `claude-opus-5-5`; `assurance=cross_provider`; session
+  `0f19393e-dcd5-43ba-a80e-1d428a2f423d`.
+- **Live flag evidence:** `command.json` contains `stream-json`, `--verbose` and
+  `--no-session-persistence`; `stdout.txt` has 80 stream events including the `result`
+  event. This closes RV-1: the streamed result supplied the structured review.
+- **Finding and disposition (ACCEPTED):**
+  - **AGE181-RI-1 (low):** `mark_ephemeral_rollout` used a `thread_id` from a failed stream
+    without validating it, so a malformed id containing glob characters could match an
+    unrelated rollout or produce markers. Fix: require `valid_session("codex", session)`
+    before the lookup and test a malformed `*` id.
+
+### Round 25 — fixes applied
+
+- **RI-1:** `mark_ephemeral_rollout` returns unless `valid_session("codex", session)` is
+  true. A failed inspection whose stream reports `thread_id: "*"`, with an unrelated
+  rollout present, records neither `ephemeral_rollout_found` nor
+  `effective_settings_unavailable`.
+- **Verification:** `python3 -m unittest discover -s tests -v` ran 153 tests, OK (1
+  skipped); `python3 scripts/validate.py` passed.
+- **Next:** commit this snapshot and run a final fresh inspection against `e0fd16b`.
+
 

@@ -5,17 +5,20 @@
 Fake-CLI contract tests cover the fresh-only session policy: Claude inspection carries
 `--no-session-persistence` and uses `--output-format stream-json --verbose`, so a timed-out
 inspection leaves a partial stream in `stdout.txt`; Codex inspection carries `--ephemeral`;
-review and build keep their current commands so review resume still works. The Claude and
-Codex inspection flags are fake-CLI and local `--help` evidence only; no live inspection with
-the new flags was run. A fake-dsh review and inspection redirect all three dsh stores:
+review and build keep their current commands so review resume still works. A final live
+Claude inspection through this worktree's runner completed/APPROVED: `command.json` contains
+`stream-json`, `--verbose` and `--no-session-persistence`, and `stdout.txt` holds 80 stream
+events including the `result` event, confirming that the streamed result carries the
+structured review. Codex inspection flags remain fake-CLI and local `--help` evidence only.
+A fake-dsh review and inspection redirect all three dsh stores:
 `session-persistence-jsonl` to `RUN_DIR/dsh-sessions`, `storage-json` to
 `RUN_DIR/dsh-storages`, and `attachment-local` (its `dshHome`) to
 `RUN_DIR/dsh-attachments`, inside the run artifacts and outside `~/.dsh`. They also disable
 `session-log-deepseek` (`enabled: false`). A Codex inspection with no rollout records
 `effective_settings_unavailable: "ephemeral"`; one that nevertheless finds a rollout file
-records `ephemeral_rollout_found: true`, even when the file has no readable settings or the run failed.
-Streamed Claude 429/5xx results remain fallback-eligible; a streamed 400 or a result-text
-spoof does not.
+records `ephemeral_rollout_found: true`, even when the file has no readable settings or the
+run failed. The rollout lookup uses only a validated Codex session UUID. Streamed Claude
+429/5xx results remain fallback-eligible; a streamed 400 or a result-text spoof does not.
 
 An earlier live keyless probe on dsh **0.2.1-rc.2** used a temporary `DSH_HOME` and the
 two-store patch that existed at that point. `dsh --dump-config` showed the session and

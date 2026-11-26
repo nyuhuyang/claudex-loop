@@ -20,6 +20,13 @@ records `ephemeral_rollout_found: true`, even when the file has no readable sett
 run failed. The rollout lookup uses only a validated Codex session UUID. Streamed Claude
 429/5xx results remain fallback-eligible; a streamed 400 or a result-text spoof does not.
 
+Store-level check for the final live Claude inspection: its session id
+`69915a45-372b-426d-a144-8d8d782f7baa` matches no filename or file content under
+`~/.claude/projects`. The store has 330 JSONL files from other runs, but no persisted
+claudex-loop review was available as a positive control, so this is consistent with
+`--no-session-persistence` rather than a controlled proof; the claim still rests on the
+flag's documented behaviour.
+
 An earlier live keyless probe on dsh **0.2.1-rc.2** used a temporary `DSH_HOME` and the
 two-store patch that existed at that point. `dsh --dump-config` showed the session and
 storage roots. A headless run failed with the expected `MISSING_CREDENTIAL` after writing

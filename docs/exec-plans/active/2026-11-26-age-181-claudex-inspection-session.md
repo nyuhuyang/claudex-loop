@@ -139,9 +139,9 @@ other inspection findings.
       when no rollout exists; a rollout that is found keeps the settings and sets
       `ephemeral_rollout_found: true`; a malformed thread id gets neither marker.
 - [x] `dsh_check_config` refuses a composed profile whose redirect is missing or wrong;
-      `dsh_config_value` decodes folded, single-quoted and JSON-escaped `root` and `dshHome`
-      values, including non-ASCII paths. The fake covers both a wrong value and a missing
-      config block.
+      `dsh_config_value` decodes folded, double-quoted, single-quoted and JSON-escaped `root`
+      and `dshHome` values, including non-ASCII paths. The fake covers both a wrong value and
+      a missing config block.
 - [x] Live `dsh --dump-config` with the current patch shows the
       `session-persistence-jsonl`, `storage-json`, `attachment-local` and
       `session-log-deepseek` blocks, and `dsh_check_config` accepted them for the completed
@@ -158,8 +158,10 @@ other inspection findings.
 - [x] `python3 -m unittest discover -s tests -v` passes: 153 tests, OK (1 skipped).
 - [x] A final live Claude inspection through this worktree's runner completed/APPROVED
       with `stream-json`, `--verbose` and `--no-session-persistence`; `stdout.txt` has 80
-      stream events including the `result` event. Codex inspection still has fake-CLI and
-      local `--help` evidence only, which VALIDATION.md states.
+      stream events including the `result` event. Its session id is absent from
+      `~/.claude/projects`, but no persisted review was available as a positive control, so
+      the Claude store claim still rests on the flag's documented behaviour. Codex
+      inspection has fake-CLI and local `--help` evidence only, which VALIDATION.md states.
 - [ ] Re-inspect the new snapshot with Claude; all findings are resolved or explicitly
       reported.
 - [ ] No test-created files are left in the worktree before the commit.
@@ -194,7 +196,7 @@ other inspection findings.
 - [x] `tests/test_runner.py`: cover the Codex inspection's deliberate missing-settings
       record.
 - [x] `tests/test_runner.py`: cover the missing and wrong redirect refusal and folded,
-      quoted, escaped and non-ASCII `root`/`dshHome` parsing.
+      double-quoted, single-quoted, escaped and non-ASCII `root`/`dshHome` parsing.
 - [x] `skills/claudex-loop/references/runtime.md`: document the dsh store redirects, the
       disabled session-log upload, the streaming Claude transcript, the Codex `effective_*`
       trade-off and rollout signal, the accurate failure-artifact statement, the agy
@@ -208,5 +210,7 @@ other inspection findings.
 - [x] Run the final live Claude inspection through this worktree's runner; record that
       `command.json` has `stream-json`/`--verbose`/`--no-session-persistence` and the stream
       contains the `result` event (artifacts under `/tmp/age181-final`).
+- [x] Check the final live session id under `~/.claude/projects`; record that it is absent
+      and that no persisted review is available as a positive control.
 - [ ] Re-inspect with Claude and log the round.
 - [ ] Mark this plan completed, move it and the review log to `completed/`, and commit.

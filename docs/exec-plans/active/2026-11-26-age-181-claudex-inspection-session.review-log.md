@@ -388,4 +388,29 @@
   skipped); `python3 scripts/validate.py` passed.
 - **Next:** commit this snapshot and run a final fresh inspection against `e0fd16b`.
 
+### Round 26 — final live Claude inspection via this worktree's runner — APPROVED with two low findings
+
+- **Result:** `/private/tmp/age181-final2/claudex-cfwl942v/result.json`; base `e0fd16b`;
+  114.6 s; about $1.00; observed `claude-opus-5-5`; `assurance=cross_provider`; session
+  `69915a45-372b-426d-a144-8d8d782f7baa`.
+- **Live flag evidence:** `command.json` contains `stream-json`, `--verbose` and
+  `--no-session-persistence`; the stream contains the `result` event.
+- **Findings and dispositions (both ACCEPTED):**
+  - **AGE181-REV-1 (low):** the parser test did not cover the single-quoted branch. Fix:
+    add a `root: '/tmp/it''s/dsh-sessions'` case.
+  - **AGE181-REV-2 (low):** no store-level check showed the live Claude inspection wrote no
+    session. Fix: check `~/.claude/projects` for the live session id and record the
+    positive-control limitation.
+
+### Round 27 — fixes applied
+
+- **REV-1:** `test_dsh_config_root_parses_folded_and_quoted_yaml` now covers a single-quoted
+  path with a doubled quote and asserts the decoded value.
+- **REV-2:** `VALIDATION.md` records that the final live session id matches no filename or
+  content under `~/.claude/projects`; no persisted review was available as a positive
+  control, so the claim still rests on the flag's documented behaviour.
+- **Verification:** `python3 -m unittest discover -s tests -v` ran 153 tests, OK (1
+  skipped); `python3 scripts/validate.py` passed.
+- **Next:** mark the plan complete, move it and this log to `completed/`, and commit.
+
 

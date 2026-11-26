@@ -786,12 +786,14 @@ class RunnerTests(unittest.TestCase):
                 "      /tmp/run/dsh-sessions\n"
                 "- id: storage-json\n  name: x\n  config:\n    root: \"/tmp/run/dsh-storages\"\n"
                 "- id: attachment-local\n  name: x\n  config:\n    dshHome: \"/tmp/run/dsh-attachments\"\n"
+                "- id: single\n  name: x\n  config:\n    root: '/tmp/it''s/dsh-sessions'\n"
                 f"- id: escaped\n  name: x\n  config:\n    root: {escaped}\n")
         self.assertEqual(runner.dsh_config_root(text, "session-persistence-jsonl"),
                          "/tmp/run/dsh-sessions")
         self.assertEqual(runner.dsh_config_root(text, "storage-json"), "/tmp/run/dsh-storages")
         self.assertEqual(runner.dsh_config_value(text, "attachment-local", "dshHome"),
                          "/tmp/run/dsh-attachments")
+        self.assertEqual(runner.dsh_config_root(text, "single"), "/tmp/it's/dsh-sessions")
         self.assertEqual(runner.dsh_config_root(text, "escaped"), "C:\\tmp\\café")
         self.assertIsNone(runner.dsh_config_root(text, "missing"))
 

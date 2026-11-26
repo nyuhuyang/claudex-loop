@@ -280,4 +280,32 @@
   skipped); `python3 scripts/validate.py` passed.
 - **Next:** commit this snapshot and run a fresh Claude inspection against `e0fd16b`.
 
+### Round 18 — Claude inspection (fresh) — REVISE
+
+- **Result:** `/var/folders/m8/4hrqm2bj12g979q4vvks3_q00000gn/T/claudex-tzzra_yy/result.json`;
+  base `e0fd16b`; 107.8 s; about $0.96; observed `claude-opus-5-5`;
+  `assurance=cross_provider`; session `14745cde-9daa-4334-aede-bcda76ee73dd`.
+- **Findings and dispositions (both ACCEPTED):**
+  - **AGE181-F1 (medium):** `provider_failure_diagnostic` still read Claude stdout as one
+    JSON object, so a streamed inspection 429/5xx was not structured and lost
+    `fallback_eligible`. Fix: parse streamed result events there too, and test inspection
+    mode.
+  - **AGE181-F2 (low):** `ephemeral_rollout_found` depended on readable settings, not on the
+    rollout file's existence, so an unreadable rollout stayed silent. Fix: detect the file
+    separately and test a rollout without `turn_context`.
+
+### Round 19 — fixes applied
+
+- **F1:** the Claude branch of `provider_failure_diagnostic` now tries the single envelope
+  first and falls back to per-line events, reading only `result` events; a streamed 429
+  remains fallback-eligible while a streamed 400 or result-text spoof does not. The fake
+  `claude_429`/`claude_400`/`claude_result_spoof` cases emit an init line plus the result
+  when stream-json is requested.
+- **F2:** `codex_rollout_path` detects the rollout file independently of
+  `codex_effective_settings`; `run()` sets `ephemeral_rollout_found: true` whenever the file
+  exists. A rollout with only `session_meta` is tested.
+- **Verification:** `python3 -m unittest discover -s tests -v` ran 150 tests, OK (1
+  skipped); `python3 scripts/validate.py` passed.
+- **Next:** commit this snapshot and run a fresh Claude inspection against `e0fd16b`.
+
 

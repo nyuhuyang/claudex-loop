@@ -93,6 +93,9 @@ if case in ('claude_429', 'claude_result_spoof', 'claude_400'):
         del value['terminal_reason'], value['api_error_status']
     if case == 'claude_400':
         value['api_error_status'] = 400
+    if '--output-format' in sys.argv and sys.argv[sys.argv.index('--output-format')+1] == 'stream-json':
+        print(json.dumps({'type':'system','subtype':'init',
+                          'session_id':'12345678-1234-4567-8123-123456789abc'}))
     print(json.dumps(value))
     sys.exit(1)
 if case == 'mutate_plan':
@@ -721,6 +724,20 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual((record["effective_model"], record["effective_effort"],
                           record["effective_sandbox"]), ("gpt-test", "low", "read-only"))
 
+    def test_codex_inspection_flags_a_rollout_without_settings(self):
+        home = self.root / "codex-home"
+        day = home / "sessions" / "2026" / "10" / "14"
+        day.mkdir(parents=True)
+        (day / f"rollout-2026-10-14T00-00-00-{SESSION}.jsonl").write_text(
+            json.dumps({"type": "session_meta"}) + "\n", encoding="utf-8")
+        with patch.dict(os.environ, {"CODEX_HOME": str(home)}):
+            code, record, _, error = self.invoke("claude", mode="inspect",
+                                                 extra=("--base", self.base))
+        self.assertEqual(code, 0, error)
+        self.assertTrue(record["ephemeral_rollout_found"])
+        self.assertNotIn("effective_settings_unavailable", record)
+        self.assertNotIn("effective_model", record)
+
     def test_dsh_config_root_parses_folded_and_quoted_yaml(self):
         escaped = json.dumps("C:\\tmp\\café")
         text = ("- id: session-persistence-jsonl\n  name: x\n  config:\n    root: >-\n"
@@ -904,6 +921,22 @@ class RunnerTests(unittest.TestCase):
         for case in ("claude_result_spoof", "claude_400"):
             with self.subTest(case=case):
                 code, failed, _, _ = self.invoke("codex", case=case)
+                self.assertEqual(code, 1)
+                self.assertEqual(failed["failure_kind"], "provider_failure")
+                self.assertFalse(failed["fallback_eligible"])
+
+    def test_streamed_claude_429_is_fallback_eligible_in_inspection(self):
+        code, failed, _, _ = self.invoke("codex", mode="inspect", case="claude_429",
+                                         extra=("--base", self.base))
+        self.assertEqual(code, 1)
+        self.assertEqual(failed["failure_kind"], "provider_unavailable")
+        self.assertTrue(failed["fallback_eligible"])
+
+    def test_streamed_claude_result_text_cannot_spoof_in_inspection(self):
+        for case in ("claude_result_spoof", "claude_400"):
+            with self.subTest(case=case):
+                code, failed, _, _ = self.invoke("codex", mode="inspect", case=case,
+                                                 extra=("--base", self.base))
                 self.assertEqual(code, 1)
                 self.assertEqual(failed["failure_kind"], "provider_failure")
                 self.assertFalse(failed["fallback_eligible"])

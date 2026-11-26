@@ -267,7 +267,19 @@ def provider_failure_diagnostic(provider: str, run_dir: Path) -> tuple[str, bool
                              for code in codes)
             keys = ("error", "code")
         else:
-            envelope = json.loads(body)
+            try:
+                envelope = json.loads(body)
+            except ValueError:
+                # stream-json inspection output is one event per line; keep only the
+                # provider-owned result events and ignore model text.
+                envelope = []
+                for line in body.splitlines():
+                    if not line.strip():
+                        continue
+                    try:
+                        envelope.append(json.loads(line))
+                    except ValueError:
+                        continue
             events = envelope if isinstance(envelope, list) else [envelope]
             failures = [event for event in events if isinstance(event, dict)
                         and event.get("type") == "result"
@@ -872,6 +884,16 @@ def execute(argv: list[str], prompt: str, repo: Path, run_dir: Path, timeout: in
             return proc.returncode
 
 
+def codex_rollout_path(session: str) -> Path | None:
+    """Return this thread's Codex rollout file, if one was written."""
+    try:
+        home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+        return max((home / "sessions").glob(f"*/*/*/rollout-*-{session}.jsonl"),
+                   key=lambda f: f.stat().st_mtime, default=None)
+    except (OSError, ValueError):
+        return None
+
+
 def codex_effective_settings(session: str) -> dict:
     """Best effort: the model, effort and sandbox the Codex client applied (#38).
 
@@ -879,12 +901,12 @@ def codex_effective_settings(session: str) -> dict:
     internal file. These are client-side settings, not a server confirmation.
     Any missing file or changed format leaves the record unchanged.
     """
+    rollout = codex_rollout_path(session)
+    if rollout is None:
+        return {}
     try:
-        home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
-        rollout = max((home / "sessions").glob(f"*/*/*/rollout-*-{session}.jsonl"),
-                      key=lambda f: f.stat().st_mtime, default=None)
         context = None
-        for line in (rollout.read_text(encoding="utf-8").splitlines() if rollout else []):
+        for line in rollout.read_text(encoding="utf-8").splitlines():
             event = json.loads(line) if line.strip() else {}
             if isinstance(event, dict) and event.get("type") == "turn_context":
                 context = event.get("payload")
@@ -2558,7 +2580,7 @@ def run(args) -> int:
             if args.mode != "build" else parse_result(provider, args.mode, run_dir,
                                                        previous["session_id"] if previous else None))
         if provider == "codex" and args.mode == "inspect":
-            if any(key in record for key in ("effective_model", "effective_effort", "effective_sandbox")):
+            if codex_rollout_path(record["session_id"]) is not None:
                 # --ephemeral should leave no rollout for this thread. Finding one means the
                 # flag did not take effect and a durable row was written; make that visible.
                 record["ephemeral_rollout_found"] = True

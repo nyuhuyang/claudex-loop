@@ -12,8 +12,10 @@ the new flags was run. A fake-dsh review and inspection redirect all three dsh s
 `RUN_DIR/dsh-storages`, and `attachment-local` (its `dshHome`) to
 `RUN_DIR/dsh-attachments`, inside the run artifacts and outside `~/.dsh`. They also disable
 `session-log-deepseek` (`enabled: false`). A Codex inspection with no rollout records
-`effective_settings_unavailable: "ephemeral"`; one that nevertheless finds a rollout keeps
-the settings and records `ephemeral_rollout_found: true`.
+`effective_settings_unavailable: "ephemeral"`; one that nevertheless finds a rollout file
+records `ephemeral_rollout_found: true`, even when the file has no readable settings.
+Streamed Claude 429/5xx results remain fallback-eligible; a streamed 400 or a result-text
+spoof does not.
 
 An earlier live keyless probe on dsh **0.2.1-rc.2** used a temporary `DSH_HOME` and the
 two-store patch that existed at that point. `dsh --dump-config` showed the session and

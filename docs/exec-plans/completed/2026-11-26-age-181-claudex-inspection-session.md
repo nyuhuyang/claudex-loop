@@ -1,7 +1,9 @@
 ---
-status: in-progress
+status: completed
 created: 2026-11-26
 reopened: 2026-11-26
+revised: 2026-11-26
+completed: 2026-11-26
 ---
 
 # Plan: AGE-181 — an inspection run must not leave a durable session
@@ -162,9 +164,10 @@ other inspection findings.
       `~/.claude/projects`, but no persisted review was available as a positive control, so
       the Claude store claim still rests on the flag's documented behaviour. Codex
       inspection has fake-CLI and local `--help` evidence only, which VALIDATION.md states.
-- [ ] Re-inspect the new snapshot with Claude; all findings are resolved or explicitly
-      reported.
-- [ ] No test-created files are left in the worktree before the commit.
+- [x] Re-inspect the new snapshot with Claude; the final live inspection through this
+      worktree's runner was APPROVED, and the two low findings it raised were fixed in tests
+      and evidence without production-code changes.
+- [x] No test-created files are left in the worktree before the commit.
 
 ## Progress Checklist
 
@@ -212,5 +215,5 @@ other inspection findings.
       contains the `result` event (artifacts under `/tmp/age181-final`).
 - [x] Check the final live session id under `~/.claude/projects`; record that it is absent
       and that no persisted review is available as a positive control.
-- [ ] Re-inspect with Claude and log the round.
-- [ ] Mark this plan completed, move it and the review log to `completed/`, and commit.
+- [x] Re-inspect with Claude and log the round (rounds 1-27).
+- [x] Mark this plan completed, move it and the review log to `completed/`, and commit.

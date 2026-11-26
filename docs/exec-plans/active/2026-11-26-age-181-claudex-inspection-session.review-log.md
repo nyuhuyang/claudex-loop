@@ -227,4 +227,31 @@
   skipped); `python3 scripts/validate.py` passed.
 - **Next:** commit this snapshot and run a fresh Claude inspection against `e0fd16b`.
 
+### Round 14 — Claude inspection (fresh) — APPROVED with one low finding
+
+- **Result:** `/var/folders/m8/4hrqm2bj12g979q4vvks3_q00000gn/T/claudex-vq3fw997/result.json`;
+  base `e0fd16b`; 139.8 s; about $1.14; observed `claude-opus-5-5`;
+  `assurance=cross_provider`; session `97c15c92-8e35-49a9-bae1-02504c614452`.
+- **Finding and disposition (ACCEPTED):**
+  - **AGE181-W1 (low):** `session-log-deepseek` sends the canonical session log to the
+    DeepSeek API with each request, and `DSH_TELEMETRY_MODE=DISABLED` does not stop it.
+    Fix: disable the contribution with `enabled: false`, verify the dump-config value before
+    launch, and rerun the canary.
+
+### Round 15 — fixes applied
+
+- **W1:** `dsh_patch` adds `- id: session-log-deepseek` with `enabled: false`; the entry
+  stays enabled so the allowlist is unchanged. `dsh_check_config` refuses a composition
+  where that value is not `false`, and the fake-dsh tests cover a `session_log_enabled`
+  refusal and the disabled patch block.
+- **Final canary:** the current patch on a **fresh** `DSH_HOME` (disposable repo) finished
+  `completed`/APPROVED with 4 tool calls in 11.9 s, session
+  `session-c6572d59-b401-4701-af42-a0a79c386a5e`. It wrote one session directory and one
+  projection record under `RUN_DIR`; the only new file under `DSH_HOME` was
+  `.anonymous-user-id`, with no `sessions`, `storages`, `attachments` or cache directory.
+  `dsh-config.txt` shows `session-log-deepseek` with `enabled: false`.
+- **Verification:** `python3 -m unittest discover -s tests -v` ran 146 tests, OK (1
+  skipped); `python3 scripts/validate.py` passed.
+- **Next:** commit this snapshot and run a fresh Claude inspection against `e0fd16b`.
+
 

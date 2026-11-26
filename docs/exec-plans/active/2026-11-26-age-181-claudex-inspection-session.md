@@ -55,12 +55,14 @@ other inspection findings.
 - [x] `~/.dsh/storages` contains only `session_projcache/` and a web-only
       `workspace.json`; the headless reviewer reads the projection cache, not the workspace
       unit.
-- [x] A completed live dsh inspection with the current three-redirect patch on a **fresh**
-      temporary `DSH_HOME` (disposable repo, 6 tool calls, 17.2 s, APPROVED) wrote one
-      session directory and one projection record under `RUN_DIR`; the only new file under
-      `DSH_HOME` was the non-session `.anonymous-user-id`, and no `sessions`, `storages`,
-      `attachments` or cache directory existed. It did not read an image, so the attachment
-      redirect is config- and contract-verified, not exercised live.
+- [x] A completed live dsh inspection with the current patch (three store redirects plus
+      session-log upload disabled) on a **fresh** temporary `DSH_HOME` (disposable repo, 4
+      tool calls, 11.9 s, APPROVED) wrote one session directory and one projection record
+      under `RUN_DIR`; the only new file under `DSH_HOME` was the non-session
+      `.anonymous-user-id`, and no `sessions`, `storages`, `attachments` or cache directory
+      existed. The dump-config shows `session-log-deepseek` with `enabled: false`. It did not
+      read an image, so the attachment redirect is config- and contract-verified, not
+      exercised live.
 - [x] The dsh persistence and storage packages document `root` as the only required field
       and say a patch replaces the entry's whole config, so a patch must keep any other
       key it needs.
@@ -75,12 +77,14 @@ other inspection findings.
 
 ## Decisions
 
-1. **dsh: redirect all three per-session stores into the run artifacts.** `dsh_patch` adds
-   `- id: session-persistence-jsonl` with `config.root = RUN_DIR/dsh-sessions`,
-   `- id: storage-json` with `config.root = RUN_DIR/dsh-storages`, and
-   `- id: attachment-local` with `config.dshHome = RUN_DIR/dsh-attachments`. The transcript,
-   projection record and any image byte stay recoverable in the run directory (and under
-   `--artifacts`), but never land under `~/.dsh`. No deletion code is added.
+1. **dsh: redirect all three per-session stores into the run artifacts and stop the
+   session-log upload.** `dsh_patch` adds `- id: session-persistence-jsonl` with
+   `config.root = RUN_DIR/dsh-sessions`, `- id: storage-json` with
+   `config.root = RUN_DIR/dsh-storages`, `- id: attachment-local` with
+   `config.dshHome = RUN_DIR/dsh-attachments`, and `- id: session-log-deepseek` with
+   `config.enabled = false`. The transcript, projection record and any image byte stay
+   recoverable in the run directory (and under `--artifacts`), but never land under `~/.dsh`,
+   and the session log is not uploaded with the request. No deletion code is added.
 2. **Claude inspection: `--no-session-persistence`.** Inspection is fresh-only, so the
    flag cannot break a resume.
 3. **Codex inspection: `--ephemeral`.** Same reasoning. Because the rollout is absent, the
@@ -121,18 +125,18 @@ other inspection findings.
       `dsh_config_value` decodes folded, single-quoted and JSON-escaped `root` and `dshHome`
       values, including non-ASCII paths. The fake covers both a wrong value and a missing
       config block.
-- [x] Live `dsh --dump-config` with the current three-redirect patch shows the
-      `session-persistence-jsonl`, `storage-json` and `attachment-local` blocks, and
-      `dsh_check_config` accepted them for the completed canary below. An earlier keyless run
-      with the two-store patch wrote its stores under `RUN_DIR` and left `$DSH_HOME` clean;
-      see review-log Round 3.
-- [x] Completed live dsh inspection canary with the current three-redirect patch on a
-      disposable repo with a **fresh** temporary `DSH_HOME`: `status=completed`, 6 tool
-      calls, 17.2 s, APPROVED; one session directory and one projection record under
-      `RUN_DIR`; the only new file under `DSH_HOME` was the non-session `.anonymous-user-id`,
-      and no `sessions`, `storages`, `attachments` or cache directory existed. The canary did
-      not read an image, so the attachment redirect is config- and contract-verified rather
-      than exercised live.
+- [x] Live `dsh --dump-config` with the current patch shows the
+      `session-persistence-jsonl`, `storage-json`, `attachment-local` and
+      `session-log-deepseek` blocks, and `dsh_check_config` accepted them for the completed
+      canary below. An earlier keyless run with the two-store patch wrote its stores under
+      `RUN_DIR` and left `$DSH_HOME` clean; see review-log Round 3.
+- [x] Completed live dsh inspection canary with the current patch on a disposable repo with
+      a **fresh** temporary `DSH_HOME`: `status=completed`, 4 tool calls, 11.9 s, APPROVED;
+      one session directory and one projection record under `RUN_DIR`; the only new file
+      under `DSH_HOME` was the non-session `.anonymous-user-id`, and no `sessions`,
+      `storages`, `attachments` or cache directory existed. The dump-config shows
+      `session-log-deepseek` with `enabled: false`. The canary did not read an image, so the
+      attachment redirect is config- and contract-verified rather than exercised live.
 - [x] `python3 scripts/validate.py` passes.
 - [x] `python3 -m unittest discover -s tests -v` passes: 146 tests, OK (1 skipped).
 - [x] The Claude and Codex inspection flags are fake-CLI and local `--help` evidence only;
@@ -153,23 +157,24 @@ other inspection findings.
       inspection with no rollout.
 - [x] `runner.py`: verify all three dsh redirects in `dsh_check_config` and refuse a missing
       or wrong value before launch.
+- [x] `runner.py`: disable `session-log-deepseek` in the patch and verify `enabled: false`
+      in `dsh_check_config`.
 - [x] `tests/test_runner.py`: cover the Claude and Codex inspection flags and the untouched
       review/build commands.
-- [x] `tests/test_runner.py`: cover all three redirected dsh stores from an actual fake-dsh
-      run.
+- [x] `tests/test_runner.py`: cover all three redirected dsh stores and the disabled
+      session-log upload from an actual fake-dsh run.
 - [x] `tests/test_runner.py`: cover the Codex inspection's deliberate missing-settings
       record.
 - [x] `tests/test_runner.py`: cover the missing and wrong redirect refusal and folded,
       quoted, escaped and non-ASCII `root`/`dshHome` parsing.
 - [x] `skills/claudex-loop/references/runtime.md`: document the dsh store redirects, the
-      Codex `effective_*` trade-off, the accurate failure-artifact statement, the agy
-      exception, and the minimum inspection CLI versions.
+      disabled session-log upload, the Codex `effective_*` trade-off, the accurate
+      failure-artifact statement, the agy exception, and the minimum inspection CLI versions.
 - [x] `VALIDATION.md`: narrow the probe claim, mark Claude/Codex flags as fake-CLI-only, and
       record the full-DSH_HOME check plus the completed canary.
 - [x] Run validation and the full test suite; record the result.
 - [x] Run the keyless dsh probe; remove its probe directory.
-- [x] Run the completed dsh canary with the current three-redirect patch on a fresh
-      `DSH_HOME`; keep its artifacts under `/tmp/age181-live/artifacts3` as temporary
-      evidence.
+- [x] Run the completed dsh canary with the current patch on a fresh `DSH_HOME`; keep its
+      artifacts under `/tmp/age181-live/artifacts4` as temporary evidence.
 - [ ] Re-inspect with Claude and log the round.
 - [ ] Mark this plan completed, move it and the review log to `completed/`, and commit.

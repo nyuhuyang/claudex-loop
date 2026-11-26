@@ -9,22 +9,24 @@ flags are fake-CLI and local `--help` evidence only; no live inspection with the
 was run. A fake-dsh review and inspection redirect all three dsh stores:
 `session-persistence-jsonl` to `RUN_DIR/dsh-sessions`, `storage-json` to
 `RUN_DIR/dsh-storages`, and `attachment-local` (its `dshHome`) to
-`RUN_DIR/dsh-attachments`, inside the run artifacts and outside `~/.dsh`. A Codex inspection
-with no rollout records `effective_settings_unavailable: "ephemeral"`; one with a rollout
-still records the effective settings.
+`RUN_DIR/dsh-attachments`, inside the run artifacts and outside `~/.dsh`. They also disable
+`session-log-deepseek` (`enabled: false`). A Codex inspection with no rollout records
+`effective_settings_unavailable: "ephemeral"`; one with a rollout still records the effective
+settings.
 
 An earlier live keyless probe on dsh **0.2.1-rc.2** used a temporary `DSH_HOME` and the
 two-store patch that existed at that point. `dsh --dump-config` showed the session and
 storage roots. A headless run failed with the expected `MISSING_CREDENTIAL` after writing
 session directories under `RUN_DIR/dsh-sessions` and two projection records under
 `RUN_DIR/dsh-storages/session_projcache/sessions/`; a before/after listing of the temporary
-`$DSH_HOME` showed no new files. A later `--dump-config` with the current three-redirect
-patch showed the `attachment-local` `dshHome` block as well, and the completed canary below
-launched through `dsh_check_config`, so the pre-launch check covers all three entries.
+`$DSH_HOME` showed no new files. A later `--dump-config` with the current patch showed the
+`attachment-local` `dshHome` and `session-log-deepseek` `enabled: false` blocks, and the
+completed canary below launched through `dsh_check_config`, so the pre-launch check covers
+all four entries.
 
-A completed live canary then ran the current three-redirect patch on a disposable repo with
-a **fresh** temporary `DSH_HOME`: `status=completed`, 6 tool calls, 17.2 s, APPROVED. It
-wrote one session directory under `RUN_DIR/dsh-sessions` and one projection record under
+A completed live canary then ran the current patch on a disposable repo with a **fresh**
+temporary `DSH_HOME`: `status=completed`, 4 tool calls, 11.9 s, APPROVED. It wrote one
+session directory under `RUN_DIR/dsh-sessions` and one projection record under
 `RUN_DIR/dsh-storages`; the only new file under `DSH_HOME` was the non-session
 `.anonymous-user-id`, and no `sessions`, `storages`, `attachments` or cache directory existed.
 The canary did not read an image, so the `attachment-local` redirect is config- and

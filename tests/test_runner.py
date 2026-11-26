@@ -251,6 +251,9 @@ if '--dump-config' in sys.argv:
         block = '- id: %s\n  name: x' % entry
         if case == 'missing_config' and entry == 'attachment-local':
             return block
+        if entry == 'session-log-deepseek':
+            value = True if case == 'session_log_enabled' else patch_value(entry, 'enabled')
+            return block + '\n  config:\n    enabled: ' + json.dumps(value)
         if entry in ('session-persistence-jsonl', 'storage-json', 'attachment-local'):
             key = 'dshHome' if entry == 'attachment-local' else 'root'
             value = patch_value(entry, key)
@@ -2443,6 +2446,8 @@ class DeepSeekTests(unittest.TestCase):
                         root = Path(json.loads(root_line.split(key + ":", 1)[1].strip()))
                         self.assertEqual(root, Path(record["artifacts"]) / dirname)
                         self.assertFalse(root.is_relative_to(Path.home() / ".dsh"))
+                log_block = patch.split("- id: session-log-deepseek\n", 1)[1].split("- id: ", 1)[0]
+                self.assertIn("enabled: false", log_block)
 
     def test_reviewer_environment_drops_host_session_controls(self):
         ambient = {"DSH_SESSION_ID": "session-host", "DSH_PROFILE": "web",
@@ -2588,6 +2593,7 @@ class DeepSeekTests(unittest.TestCase):
         for case, message in (("user_layer", "non-vendor layer"), ("extra_plugin", "hooks-claude-code"),
                               ("dump_fail", "--dump-config failed"), ("dump_patch_warn", "unknown plugin id"),
                               ("missing_redirect", "redirect"), ("missing_config", "redirect"),
+                              ("session_log_enabled", "session-log"),
                               ("authorization", "authorization"), ("deepseek-account", "deepseek-account")):
             with self.subTest(case=case):
                 code, record, _, _ = self.call(case=case)

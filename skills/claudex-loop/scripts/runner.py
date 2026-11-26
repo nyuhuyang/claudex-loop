@@ -1692,6 +1692,9 @@ def dsh_patch(run_dir: Path, model: str | None) -> Path:
     # before the post-run audit rejects the call. Keep those bytes in the artifacts too.
     lines.append("- id: attachment-local\n  config:\n"
                  f"    dshHome: {json.dumps(str(run_dir / 'dsh-attachments'))}\n")
+    # This plugin sends the reviewer's session log to the DeepSeek API with each request.
+    # Disable the contribution; the entry stays enabled so the allowlist still matches.
+    lines.append("- id: session-log-deepseek\n  config:\n    enabled: false\n")
     if model:
         if not re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,63}", model):
             raise RunError("DeepSeek model id must be lowercase letters, digits, dots or hyphens.")
@@ -1782,6 +1785,8 @@ def dsh_check_config(prefix: list[str], run_dir: Path, repo: Path, env: dict) ->
         value = dsh_config_value(text, entry, key)
         if value is None or (run_dir / folder).resolve() != Path(value).resolve():
             raise RunError(f"dsh did not apply the {entry} redirect; refusing before launch.")
+    if dsh_config_value(text, "session-log-deepseek", "enabled") != "false":
+        raise RunError("dsh did not disable session-log upload; refusing before launch.")
     return len(enabled)
 
 

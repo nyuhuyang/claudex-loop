@@ -1727,7 +1727,14 @@ def dsh_config_value(text: str, entry: str, key: str = "root") -> str | None:
                 elif line.strip():
                     break
             value = " ".join(parts)
-        return value.strip("'\"")
+        if len(value) >= 2 and value[0] == value[-1] == '"':
+            try:
+                return json.loads(value)
+            except ValueError:
+                return value[1:-1]
+        if len(value) >= 2 and value[0] == value[-1] == "'":
+            return value[1:-1].replace("''", "'")
+        return value
     return None
 
 

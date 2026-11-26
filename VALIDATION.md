@@ -13,23 +13,23 @@ was run. A fake-dsh review and inspection redirect all three dsh stores:
 with no rollout records `effective_settings_unavailable: "ephemeral"`; one with a rollout
 still records the effective settings.
 
-A live keyless probe on dsh **0.2.1-rc.2** used a temporary `DSH_HOME` and the generated
-patch. `dsh --dump-config` showed the three patched roots. A headless run then failed with
-the expected `MISSING_CREDENTIAL`, after writing session directories under
-`RUN_DIR/dsh-sessions` and two projection records under
-`RUN_DIR/dsh-storages/session_projcache/sessions/`. A before/after file listing of the
-temporary `$DSH_HOME` showed no new files and no `sessions` or `storages` directory.
-`dsh_check_config` now refuses a composed profile whose redirects are not the `RUN_DIR` ones,
-so a renamed config key also fails before launch.
+An earlier live keyless probe on dsh **0.2.1-rc.2** used a temporary `DSH_HOME` and the
+two-store patch that existed at that point. `dsh --dump-config` showed the session and
+storage roots. A headless run failed with the expected `MISSING_CREDENTIAL` after writing
+session directories under `RUN_DIR/dsh-sessions` and two projection records under
+`RUN_DIR/dsh-storages/session_projcache/sessions/`; a before/after listing of the temporary
+`$DSH_HOME` showed no new files. A later `--dump-config` with the current three-redirect
+patch showed the `attachment-local` `dshHome` block as well, and the completed canary below
+launched through `dsh_check_config`, so the pre-launch check covers all three entries.
 
-A completed live canary then ran the same dsh **0.2.1-rc.2** inspection on a disposable repo
-with a temporary `DSH_HOME`: `status=completed`, 5 tool calls, 22.7 s, APPROVED. It wrote one
+A completed live canary then ran the current three-redirect patch on a disposable repo with
+a temporary `DSH_HOME`: `status=completed`, 5 tool calls, 17.8 s, APPROVED. It wrote one
 session directory under `RUN_DIR/dsh-sessions` and one projection record under
-`RUN_DIR/dsh-storages`; the only new file under `DSH_HOME` was `.anonymous-user-id`, and no
-`sessions`, `storages`, `attachments` or cache directory appeared. The canary did not read
-an image, so the `attachment-local` redirect is config- and contract-verified rather than
-exercised live. The keyless probe directory was removed; the completed canary's artifacts
-were kept as temporary evidence.
+`RUN_DIR/dsh-storages`; no new file appeared under `DSH_HOME`, and no `sessions`, `storages`,
+`attachments` or cache directory existed. The canary did not read an image, so the
+`attachment-local` redirect is config- and contract-verified rather than exercised live. The
+keyless probe directory was removed; the completed canary's artifacts were kept as
+temporary evidence.
 
 ## DeepSeek Harness host (2026-10-22, AGE-133 follow-up)
 

@@ -695,15 +695,18 @@ class RunnerTests(unittest.TestCase):
                           record["effective_sandbox"]), ("gpt-test", "low", "read-only"))
 
     def test_dsh_config_root_parses_folded_and_quoted_yaml(self):
+        escaped = json.dumps("C:\\tmp\\café")
         text = ("- id: session-persistence-jsonl\n  name: x\n  config:\n    root: >-\n"
                 "      /tmp/run/dsh-sessions\n"
                 "- id: storage-json\n  name: x\n  config:\n    root: \"/tmp/run/dsh-storages\"\n"
-                "- id: attachment-local\n  name: x\n  config:\n    dshHome: \"/tmp/run/dsh-attachments\"\n")
+                "- id: attachment-local\n  name: x\n  config:\n    dshHome: \"/tmp/run/dsh-attachments\"\n"
+                f"- id: escaped\n  name: x\n  config:\n    root: {escaped}\n")
         self.assertEqual(runner.dsh_config_root(text, "session-persistence-jsonl"),
                          "/tmp/run/dsh-sessions")
         self.assertEqual(runner.dsh_config_root(text, "storage-json"), "/tmp/run/dsh-storages")
         self.assertEqual(runner.dsh_config_value(text, "attachment-local", "dshHome"),
                          "/tmp/run/dsh-attachments")
+        self.assertEqual(runner.dsh_config_root(text, "escaped"), "C:\\tmp\\café")
         self.assertIsNone(runner.dsh_config_root(text, "missing"))
 
     def test_failures_never_approve_and_keep_diagnostics(self):

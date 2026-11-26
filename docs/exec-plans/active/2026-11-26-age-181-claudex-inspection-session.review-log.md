@@ -140,4 +140,38 @@
   skipped); `python3 scripts/validate.py` passed.
 - **Next:** commit this snapshot and run a fresh Claude inspection against `e0fd16b`.
 
+### Round 8 — Claude inspection (fresh) — REVISE
+
+- **Result:** `/var/folders/m8/4hrqm2bj12g979q4vvks3_q00000gn/T/claudex-v2pd_i38/result.json`;
+  base `e0fd16b`; 110.4 s; about $0.75; observed `claude-opus-5-5`;
+  `assurance=cross_provider`; session `6c812a1b-5085-4d4f-97f7-90d6cff09fb9`.
+- **Findings and dispositions (all ACCEPTED):**
+  - **AGE181-X1 (medium):** the live probe and canary predated the `attachment-local`
+    redirect, so no live run exercised the current pre-launch check. Fix: rerun the
+    dump-config probe and a completed canary with the current patch, and record the
+    `dshHome` block.
+  - **AGE181-X2 (low):** `runtime.md` said an inspection does not persist a session, but an
+    agy inspection keeps its conversation in the dedicated profile. Fix: qualify the
+    sentence and the plan Goal.
+  - **AGE181-X3 (low):** `dsh_config_value` stripped quotes but did not decode JSON escapes,
+    so a non-ASCII `--artifacts` path would fail closed. Fix: decode double-quoted values
+    with `json.loads` and test a non-ASCII path.
+
+### Round 9 — fixes applied
+
+- **X1:** the current three-redirect patch's `--dump-config` shows
+  `session-persistence-jsonl`, `storage-json` and `attachment-local` blocks. A completed
+  canary through the current runner (disposable repo, temporary `DSH_HOME`) finished
+  `completed`/APPROVED with 5 tool calls in 17.8 s; it wrote one session directory and one
+  projection record under `RUN_DIR`, with no new files and no `sessions`, `storages` or
+  `attachments` directory under `DSH_HOME`.
+- **X2:** `runtime.md` now limits the no-session-persistence claim to Claude, Codex and
+  DeepSeek inspections and says agy keeps its conversation in its dedicated profile; the
+  plan Goal names the same scope.
+- **X3:** `dsh_config_value` decodes JSON-quoted escapes and single-quoted values; the parser
+  test includes a non-ASCII path with backslashes.
+- **Verification:** `python3 -m unittest discover -s tests -v` ran 146 tests, OK (1
+  skipped); `python3 scripts/validate.py` passed.
+- **Next:** commit this snapshot and run a fresh Claude inspection against `e0fd16b`.
+
 

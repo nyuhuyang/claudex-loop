@@ -9,8 +9,9 @@ reopened: 2026-11-26
 ## Goal
 
 A completed claudex-loop inspection must not add a row to the provider's durable session
-store. Failed or interrupted runs must still leave enough evidence to debug, and the change
-must not add a delete path for session data.
+store for Claude, Codex or DeepSeek; agy's dedicated `~/.claudex-loop/agy-review` profile is
+out of scope. Failed or interrupted runs must still leave enough evidence to debug, and the
+change must not add a delete path for session data.
 
 The measured store is dsh's. On 2026-10-30 the agentic-os directory held 46 sessions, 45 of
 them reviewer/inspector runs. The first implementation redirected
@@ -48,15 +49,18 @@ other inspection findings.
       `os.tmpdir()`, `session-query-sqlite` is `:memory:` with `openAt: never`,
       `session-checkpoint-policy` flushes the redirected session log, `image-offload` keeps
       no store, and `workspace` is absent from the headless composition.
-- [x] `attachment-local` takes a `dshHome` and would write an image read to
-      `DSH_HOME/attachments/v1`; the patch redirects that home to `RUN_DIR/dsh-attachments`.
+- [x] `attachment-local` `LocalAttachmentStore.Config` requires `dshHome` (the other keys
+      default) and derives `<dshHome>/attachments/v1`; the patch redirects that home to
+      `RUN_DIR/dsh-attachments`, and the live dump-config shows the `dshHome` block.
 - [x] `~/.dsh/storages` contains only `session_projcache/` and a web-only
       `workspace.json`; the headless reviewer reads the projection cache, not the workspace
       unit.
-- [x] A completed live dsh inspection (disposable repo, temporary `DSH_HOME`, 5 tool calls,
-      22.7 s, APPROVED) wrote one session directory and one projection record under
-      `RUN_DIR`; the only new file under `DSH_HOME` was `.anonymous-user-id`, and no
-      `sessions`, `storages`, `attachments` or cache directory appeared.
+- [x] A completed live dsh inspection with the current three-redirect patch (disposable
+      repo, temporary `DSH_HOME`, 5 tool calls, 17.8 s, APPROVED) wrote one session
+      directory and one projection record under `RUN_DIR`; no new file appeared under
+      `DSH_HOME`, and no `sessions`, `storages`, `attachments` or cache directory existed.
+      It did not read an image, so the attachment redirect is config- and contract-verified,
+      not exercised live.
 - [x] The dsh persistence and storage packages document `root` as the only required field
       and say a patch replaces the entry's whole config, so a patch must keep any other
       key it needs.
@@ -112,15 +116,19 @@ other inspection findings.
 - [x] Unit test: a Codex inspection records `effective_settings_unavailable: "ephemeral"`
       when no rollout exists, and still records the settings when a rollout is present.
 - [x] `dsh_check_config` refuses a composed profile whose redirect is missing or wrong;
-      `dsh_config_value` parses folded and quoted `root` and `dshHome` values.
-- [x] Live `dsh --dump-config` probe (temporary `DSH_HOME` under this worktree) shows the
-      three redirected roots; a keyless headless run wrote session directories under
-      `RUN_DIR/dsh-sessions` and two projection records under `RUN_DIR/dsh-storages`, and
-      left no new files, `sessions` or `storages` under `$DSH_HOME`.
-- [x] Completed live dsh inspection canary on a disposable repo with a temporary
-      `DSH_HOME`: `status=completed`, 5 tool calls, 22.7 s; one session directory and one
-      projection record under `RUN_DIR`; only `.anonymous-user-id` appeared under
-      `DSH_HOME`, with no `sessions`, `storages`, `attachments` or cache directory.
+      `dsh_config_value` decodes folded, single-quoted and JSON-escaped `root` and `dshHome`
+      values, including non-ASCII paths.
+- [x] Live `dsh --dump-config` with the current three-redirect patch shows the
+      `session-persistence-jsonl`, `storage-json` and `attachment-local` blocks, and
+      `dsh_check_config` accepted them for the completed canary below. An earlier keyless run
+      with the two-store patch wrote its stores under `RUN_DIR` and left `$DSH_HOME` clean;
+      see review-log Round 3.
+- [x] Completed live dsh inspection canary with the current three-redirect patch on a
+      disposable repo with a temporary `DSH_HOME`: `status=completed`, 5 tool calls, 17.8 s,
+      APPROVED; one session directory and one projection record under `RUN_DIR`; no new
+      file under `DSH_HOME` and no `sessions`, `storages`, `attachments` or cache directory.
+      The canary did not read an image, so the attachment redirect is config- and
+      contract-verified rather than exercised live.
 - [x] `python3 scripts/validate.py` passes.
 - [x] `python3 -m unittest discover -s tests -v` passes: 146 tests, OK (1 skipped).
 - [x] The Claude and Codex inspection flags are fake-CLI and local `--help` evidence only;
@@ -147,16 +155,16 @@ other inspection findings.
       run.
 - [x] `tests/test_runner.py`: cover the Codex inspection's deliberate missing-settings
       record.
-- [x] `tests/test_runner.py`: cover the missing-redirect refusal and folded/quoted `root`
-      and `dshHome` parsing.
+- [x] `tests/test_runner.py`: cover the missing-redirect refusal and folded, quoted,
+      escaped and non-ASCII `root`/`dshHome` parsing.
 - [x] `skills/claudex-loop/references/runtime.md`: document the dsh store redirects, the
-      Codex `effective_*` trade-off, the accurate failure-artifact statement, and the
-      minimum inspection CLI versions.
+      Codex `effective_*` trade-off, the accurate failure-artifact statement, the agy
+      exception, and the minimum inspection CLI versions.
 - [x] `VALIDATION.md`: narrow the probe claim, mark Claude/Codex flags as fake-CLI-only, and
       record the full-DSH_HOME check plus the completed canary.
 - [x] Run validation and the full test suite; record the result.
 - [x] Run the keyless dsh probe; remove its probe directory.
-- [x] Run the completed dsh canary; keep its artifacts under `/tmp/age181-live` as
-      temporary evidence.
+- [x] Run the completed dsh canary with the current three-redirect patch; keep its artifacts
+      under `/tmp/age181-live/artifacts2` as temporary evidence.
 - [ ] Re-inspect with Claude and log the round.
 - [ ] Mark this plan completed, move it and the review log to `completed/`, and commit.

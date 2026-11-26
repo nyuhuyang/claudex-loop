@@ -772,6 +772,10 @@ def command(provider: str, mode: str, run_dir: Path, model=None, effort=None,
     review = mode != "build"
     if provider == "codex":
         args = ["exec"] + (["resume", session] if session else [])
+        if mode == "inspect":
+            # AGE-181: inspection is always fresh and is never resumed, so the rollout would
+            # only become a durable row in Codex's session store.
+            args.append("--ephemeral")
         args += (["-c", 'sandbox_mode="read-only"'] if session and review else
                  ["-c", 'sandbox_mode="workspace-write"'] if session else
                  ["-s", "read-only" if review else "workspace-write"])
@@ -804,6 +808,10 @@ def command(provider: str, mode: str, run_dir: Path, model=None, effort=None,
         # build; a TTS hook spoke the builder's reply), and MCP tools act outside the checkout.
         args += ["--permission-mode", "acceptEdits", "--settings", '{"disableAllHooks":true}',
                  "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}']
+    if mode == "inspect":
+        # AGE-181: inspection is fresh-only and cannot resume, so no durable transcript is
+        # needed. Review keeps its session because the next round resumes that exact UUID.
+        args.append("--no-session-persistence")
     if session:
         args += ["--resume", session]
     if model:
@@ -1671,6 +1679,11 @@ def dsh_patch(run_dir: Path, model: str | None) -> Path:
     # 0.2.1 headless disables dsh's credential store; re-enable it so the key stays in dsh
     # (stored through `dsh web`) and never passes through this runner.
     lines.append("- id: credentials\n  disabled: false\n")
+    # AGE-181: a completed review/inspection must not add a durable session to the user's
+    # board. Keep the transcript recoverable under the run artifacts instead of deleting it
+    # or leaving it in dshHomePath('sessions'). dsh never resumes, so this loses no state.
+    lines.append("- id: session-persistence-jsonl\n  config:\n"
+                 f"    root: {json.dumps(str(run_dir / 'dsh-sessions'))}\n")
     if model:
         if not re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,63}", model):
             raise RunError("DeepSeek model id must be lowercase letters, digits, dots or hyphens.")

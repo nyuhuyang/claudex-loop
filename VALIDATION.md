@@ -1,5 +1,20 @@
 # Validation — bidirectional loop
 
+## Inspection session persistence (2026-11-26, AGE-181)
+
+Fake-CLI contract tests cover the fresh-only session policy: Claude inspection carries
+`--no-session-persistence`, Codex inspection carries `--ephemeral`, while review and build
+keep their current commands so review resume still works. A fake-dsh review and inspection
+each write a `session-persistence-jsonl` patch entry whose `root` is
+`RUN_DIR/dsh-sessions`, inside the run artifacts and outside `~/.dsh/sessions`.
+
+A live keyless probe on dsh **0.2.1-rc.2** used a temporary `DSH_HOME` and the generated
+patch. `dsh --dump-config` showed the patched `session-persistence-jsonl` root. A headless
+run then failed with the expected `MISSING_CREDENTIAL`, but it had already written both
+session directories under `RUN_DIR/dsh-sessions`; nothing appeared under
+`$DSH_HOME/sessions`. That covers the failed-run case as well as a completed one, and the
+probe directory was removed afterwards.
+
 ## DeepSeek Harness host (2026-10-22, AGE-133 follow-up)
 
 On macOS with Python 3.11.10, `python3.11 -m unittest discover -s tests -v` completed 128 tests successfully (one Windows-only test skipped). `python3.11 scripts/validate.py` and `git diff --check` passed.

@@ -611,6 +611,16 @@ class RunnerTests(unittest.TestCase):
         self.assertNotIn("-s", args)
         self.assertNotIn("--last", args)
 
+    def test_inspection_commands_do_not_persist_sessions(self):
+        # AGE-181: inspection is fresh-only, so Claude and Codex need no durable transcript.
+        # Review keeps its session because the next round resumes that exact UUID.
+        for provider, flag in (("claude", "--no-session-persistence"), ("codex", "--ephemeral")):
+            with self.subTest(provider=provider):
+                self.assertIn(flag, runner.command(provider, "inspect", self.root))
+                self.assertNotIn(flag, runner.command(provider, "review", self.root))
+                self.assertNotIn(flag, runner.command(provider, "build", self.root))
+                self.assertNotIn(flag, runner.command(provider, "review", self.root, session=SESSION))
+
     def test_builders_load_no_user_hooks_or_mcp_tools(self):
         claude = runner.command("claude", "build", self.root)
         self.assertEqual(json.loads(claude[claude.index("--settings") + 1]), {"disableAllHooks": True})
@@ -2351,6 +2361,22 @@ class DeepSeekTests(unittest.TestCase):
         self.assertEqual(code, 0, error)
         self.assertEqual((record["roles"]["inspector"], record["provider"]), ("deepseek", "deepseek"))
         self.assertIsNotNone(record["snapshot"])
+
+    def test_dsh_reviewer_sessions_are_redirected_to_run_artifacts(self):
+        # AGE-181: the stock headless profile writes to ~/.dsh/sessions. The run must keep its
+        # transcript under the run artifacts instead, without deleting anything.
+        for mode in ("review", "inspect"):
+            with self.subTest(mode=mode):
+                code, record, _, error = self.call(mode=mode)
+                self.assertEqual(code, 0, error)
+                patch = (self.fake / "patch.yml").read_text()
+                self.assertIn("- id: session-persistence-jsonl\n", patch)
+                self.assertNotIn("- id: session-persistence-jsonl\n  disabled: true", patch)
+                block = patch.split("- id: session-persistence-jsonl\n", 1)[1].split("- id: ", 1)[0]
+                root_line = next(line for line in block.splitlines() if line.strip().startswith("root:"))
+                root = Path(json.loads(root_line.split("root:", 1)[1].strip()))
+                self.assertEqual(root, Path(record["artifacts"]) / "dsh-sessions")
+                self.assertFalse(root.is_relative_to(Path.home() / ".dsh" / "sessions"))
 
     def test_reviewer_environment_drops_host_session_controls(self):
         ambient = {"DSH_SESSION_ID": "session-host", "DSH_PROFILE": "web",

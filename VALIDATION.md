@@ -1,5 +1,51 @@
 # Validation — bidirectional loop
 
+## Inspection session persistence (2026-11-26, AGE-181)
+
+Fake-CLI contract tests cover the fresh-only session policy: Claude inspection carries
+`--no-session-persistence` and uses `--output-format stream-json --verbose`, so a timed-out
+inspection leaves a partial stream in `stdout.txt`; Codex inspection carries `--ephemeral`;
+review and build keep their current commands so review resume still works. A final live
+Claude inspection through this worktree's runner completed/APPROVED: `command.json` contains
+`stream-json`, `--verbose` and `--no-session-persistence`, and `stdout.txt` holds 80 stream
+events including the `result` event, confirming that the streamed result carries the
+structured review. Codex inspection flags remain fake-CLI and local `--help` evidence only.
+A fake-dsh review and inspection redirect all three dsh stores:
+`session-persistence-jsonl` to `RUN_DIR/dsh-sessions`, `storage-json` to
+`RUN_DIR/dsh-storages`, and `attachment-local` (its `dshHome`) to
+`RUN_DIR/dsh-attachments`, inside the run artifacts and outside `~/.dsh`. They also disable
+`session-log-deepseek` (`enabled: false`). A Codex inspection with no rollout records
+`effective_settings_unavailable: "ephemeral"`; one that nevertheless finds a rollout file
+records `ephemeral_rollout_found: true`, even when the file has no readable settings or the
+run failed. The rollout lookup uses only a validated Codex session UUID. Streamed Claude
+429/5xx results remain fallback-eligible; a streamed 400 or a result-text spoof does not.
+
+Store-level check for the final live Claude inspection: its session id
+`69915a45-372b-426d-a144-8d8d782f7baa` matches no filename or file content under
+`~/.claude/projects`. The store has 330 JSONL files from other runs, but no persisted
+claudex-loop review was available as a positive control, so this is consistent with
+`--no-session-persistence` rather than a controlled proof; the claim still rests on the
+flag's documented behaviour.
+
+An earlier live keyless probe on dsh **0.2.1-rc.2** used a temporary `DSH_HOME` and the
+two-store patch that existed at that point. `dsh --dump-config` showed the session and
+storage roots. A headless run failed with the expected `MISSING_CREDENTIAL` after writing
+session directories under `RUN_DIR/dsh-sessions` and two projection records under
+`RUN_DIR/dsh-storages/session_projcache/sessions/`; a before/after listing of the temporary
+`$DSH_HOME` showed no new files. A later `--dump-config` with the current patch showed the
+`attachment-local` `dshHome` and `session-log-deepseek` `enabled: false` blocks, and the
+completed canary below launched through `dsh_check_config`, so the pre-launch check covers
+all four entries.
+
+A completed live canary then ran the current patch on a disposable repo with a **fresh**
+temporary `DSH_HOME`: `status=completed`, 4 tool calls, 11.9 s, APPROVED. It wrote one
+session directory under `RUN_DIR/dsh-sessions` and one projection record under
+`RUN_DIR/dsh-storages`; the only new file under `DSH_HOME` was the non-session
+`.anonymous-user-id`, and no `sessions`, `storages`, `attachments` or cache directory existed.
+The canary did not read an image, so the `attachment-local` redirect is config- and
+contract-verified rather than exercised live. The keyless probe directory was removed; the
+completed canary's artifacts were kept as temporary evidence.
+
 ## DeepSeek Harness host (2026-10-22, AGE-133 follow-up)
 
 On macOS with Python 3.11.10, `python3.11 -m unittest discover -s tests -v` completed 128 tests successfully (one Windows-only test skipped). `python3.11 scripts/validate.py` and `git diff --check` passed.

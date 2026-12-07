@@ -267,7 +267,19 @@ def provider_failure_diagnostic(provider: str, run_dir: Path) -> tuple[str, bool
                              for code in codes)
             keys = ("error", "code")
         else:
-            envelope = json.loads(body)
+            try:
+                envelope = json.loads(body)
+            except ValueError:
+                # stream-json inspection output is one event per line; keep only the
+                # provider-owned result events and ignore model text.
+                envelope = []
+                for line in body.splitlines():
+                    if not line.strip():
+                        continue
+                    try:
+                        envelope.append(json.loads(line))
+                    except ValueError:
+                        continue
             events = envelope if isinstance(envelope, list) else [envelope]
             failures = [event for event in events if isinstance(event, dict)
                         and event.get("type") == "result"
@@ -772,6 +784,10 @@ def command(provider: str, mode: str, run_dir: Path, model=None, effort=None,
     review = mode != "build"
     if provider == "codex":
         args = ["exec"] + (["resume", session] if session else [])
+        if mode == "inspect":
+            # AGE-181: inspection is always fresh and is never resumed, so the rollout would
+            # only become a durable row in Codex's session store.
+            args.append("--ephemeral")
         args += (["-c", 'sandbox_mode="read-only"'] if session and review else
                  ["-c", 'sandbox_mode="workspace-write"'] if session else
                  ["-s", "read-only" if review else "workspace-write"])
@@ -791,7 +807,13 @@ def command(provider: str, mode: str, run_dir: Path, model=None, effort=None,
         if effort:
             args += ["-c", f'model_reasoning_effort="{effort}"']
         return args + ["-"]
-    args = ["-p", "--output-format", "json", "--permission-prompts", "none"]
+    inspect = mode == "inspect"
+    # Inspection streams each event so a timeout or interruption still leaves the partial
+    # transcript in stdout.txt; JSON output would write only after a successful finish.
+    args = ["-p", "--output-format", "stream-json" if inspect else "json"]
+    if inspect:
+        args.append("--verbose")
+    args += ["--permission-prompts", "none"]
     if review:
         args += ["--safe-mode", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
                  "--tools", "Read,Glob,Grep", "--allowedTools", "Read,Glob,Grep",
@@ -804,6 +826,10 @@ def command(provider: str, mode: str, run_dir: Path, model=None, effort=None,
         # build; a TTS hook spoke the builder's reply), and MCP tools act outside the checkout.
         args += ["--permission-mode", "acceptEdits", "--settings", '{"disableAllHooks":true}',
                  "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}']
+    if mode == "inspect":
+        # AGE-181: inspection is fresh-only and cannot resume, so no durable transcript is
+        # needed. Review keeps its session because the next round resumes that exact UUID.
+        args.append("--no-session-persistence")
     if session:
         args += ["--resume", session]
     if model:
@@ -858,6 +884,49 @@ def execute(argv: list[str], prompt: str, repo: Path, run_dir: Path, timeout: in
             return proc.returncode
 
 
+def codex_rollout_path(session: str) -> Path | None:
+    """Return this thread's Codex rollout file, if one was written."""
+    try:
+        home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+        return max((home / "sessions").glob(f"*/*/*/rollout-*-{session}.jsonl"),
+                   key=lambda f: f.stat().st_mtime, default=None)
+    except (OSError, ValueError):
+        return None
+
+
+def codex_stream_session(run_dir: Path) -> str | None:
+    """Read the thread id from a captured Codex stream, even when parsing the turn failed."""
+    try:
+        for line in (run_dir / "stdout.txt").read_text(encoding="utf-8", errors="replace").splitlines():
+            if not line.strip():
+                continue
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(event, dict) and event.get("type") == "thread.started":
+                value = event.get("thread_id")
+                if isinstance(value, str) and value:
+                    return value
+    except OSError:
+        return None
+    return None
+
+
+def mark_ephemeral_rollout(record: dict, run_dir: Path) -> None:
+    """Record the rollout state of a Codex inspection that was supposed to be ephemeral."""
+    if record.get("provider") != "codex" or record.get("mode") != "inspect":
+        return
+    session = record.get("session_id") or codex_stream_session(run_dir)
+    if not session or not valid_session("codex", session):
+        return
+    if codex_rollout_path(session) is not None:
+        record["ephemeral_rollout_found"] = True
+    else:
+        # The rollout that normally supplies these client-side settings is absent by design.
+        record["effective_settings_unavailable"] = "ephemeral"
+
+
 def codex_effective_settings(session: str) -> dict:
     """Best effort: the model, effort and sandbox the Codex client applied (#38).
 
@@ -865,12 +934,12 @@ def codex_effective_settings(session: str) -> dict:
     internal file. These are client-side settings, not a server confirmation.
     Any missing file or changed format leaves the record unchanged.
     """
+    rollout = codex_rollout_path(session)
+    if rollout is None:
+        return {}
     try:
-        home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
-        rollout = max((home / "sessions").glob(f"*/*/*/rollout-*-{session}.jsonl"),
-                      key=lambda f: f.stat().st_mtime, default=None)
         context = None
-        for line in (rollout.read_text(encoding="utf-8").splitlines() if rollout else []):
+        for line in rollout.read_text(encoding="utf-8").splitlines():
             event = json.loads(line) if line.strip() else {}
             if isinstance(event, dict) and event.get("type") == "turn_context":
                 context = event.get("payload")
@@ -905,7 +974,18 @@ def parse_result(provider: str, mode: str, run_dir: Path, expected_session=None)
         metadata = {"usage": completed[0].get("usage"), "observed_models": [],
                     **codex_effective_settings(session)}
     else:
-        envelope = json.loads(stdout)
+        try:
+            envelope = json.loads(stdout)
+        except ValueError:
+            # A streaming inspection emits one JSON object per line; the final result event
+            # carries the same envelope fields as --output-format json.
+            events = [json.loads(line) for line in stdout.splitlines() if line.strip()]
+            if any(not isinstance(event, dict) for event in events):
+                raise RunError("Claude inspection stream contains a non-object event.")
+            results = [event for event in events if event.get("type") == "result"]
+            if len(results) != 1:
+                raise RunError("Missing or ambiguous Claude result event.")
+            envelope = results[0]
         # Some CLI versions emit an array of init/assistant/result events for JSON.
         if isinstance(envelope, list):
             results = [e for e in envelope if isinstance(e, dict) and e.get("type") == "result"]
@@ -1671,6 +1751,22 @@ def dsh_patch(run_dir: Path, model: str | None) -> Path:
     # 0.2.1 headless disables dsh's credential store; re-enable it so the key stays in dsh
     # (stored through `dsh web`) and never passes through this runner.
     lines.append("- id: credentials\n  disabled: false\n")
+    # AGE-181: a completed review/inspection must not add a durable session to the user's
+    # board. Keep the transcript recoverable under the run artifacts instead of deleting it
+    # or leaving it in dshHomePath('sessions'). dsh never resumes, so this loses no state.
+    lines.append("- id: session-persistence-jsonl\n  config:\n"
+                 f"    root: {json.dumps(str(run_dir / 'dsh-sessions'))}\n")
+    # The projection cache is a second per-session store. It writes one record per session
+    # through storage-json, so the session id remains listable after the JSONL log is gone.
+    lines.append("- id: storage-json\n  config:\n"
+                 f"    root: {json.dumps(str(run_dir / 'dsh-storages'))}\n")
+    # A reviewer that reads an image can make dsh copy the bytes into its attachment store
+    # before the post-run audit rejects the call. Keep those bytes in the artifacts too.
+    lines.append("- id: attachment-local\n  config:\n"
+                 f"    dshHome: {json.dumps(str(run_dir / 'dsh-attachments'))}\n")
+    # This plugin sends the reviewer's session log to the DeepSeek API with each request.
+    # Disable the contribution; the entry stays enabled so the allowlist still matches.
+    lines.append("- id: session-log-deepseek\n  config:\n    enabled: false\n")
     if model:
         if not re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,63}", model):
             raise RunError("DeepSeek model id must be lowercase letters, digits, dots or hyphens.")
@@ -1689,11 +1785,46 @@ def dsh_command(mode: str, run_dir: Path, model: str | None, session: str | None
     return ["--profile", "headless", "--patch", str(dsh_patch(run_dir, model)), "--json", "-"]
 
 
+def dsh_config_value(text: str, entry: str, key: str = "root") -> str | None:
+    """Read one entry's patched config value from ``dsh --dump-config`` output."""
+    for block in re.split(r"^(?=- id: )", text, flags=re.M):
+        if not re.match(rf"- id: {re.escape(entry)}\s*$", block, re.M):
+            continue
+        match = re.search(rf"^    {re.escape(key)}:\s*(.*)$", block, re.M)
+        if not match:
+            return None
+        value = match.group(1).strip()
+        if value in (">-", "|", ">", "|-", "|+"):
+            parts = []
+            for line in block[match.end():].splitlines():
+                if line.startswith("      "):
+                    parts.append(line.strip())
+                elif line.strip():
+                    break
+            value = " ".join(parts)
+        if len(value) >= 2 and value[0] == value[-1] == '"':
+            try:
+                return json.loads(value)
+            except ValueError:
+                return value[1:-1]
+        if len(value) >= 2 and value[0] == value[-1] == "'":
+            return value[1:-1].replace("''", "'")
+        return value
+    return None
+
+
+def dsh_config_root(text: str, entry: str) -> str | None:
+    """Read one entry's patched ``config.root`` from ``dsh --dump-config`` output."""
+    return dsh_config_value(text, entry, "root")
+
+
 def dsh_check_config(prefix: list[str], run_dir: Path, repo: Path, env: dict) -> int:
     """Refuse a composed profile with a non-vendor layer or any unexpected enabled plugin.
 
     The --patch overlay only disables known ids; profile and home layers load before it and could
-    add hooks or replacement tools that never appear as headless tool_call events.
+    add hooks or replacement tools that never appear as headless tool_call events. The
+    per-session stores must also show the RUN_DIR roots, or a renamed config key would let a
+    completed run write to the user's home again.
     """
     patch = str(run_dir / "dsh-patch.yml")
     result = subprocess.run(prefix + ["--profile", "headless", "--patch", patch, "--dump-config"],
@@ -1720,6 +1851,14 @@ def dsh_check_config(prefix: list[str], run_dir: Path, repo: Path, env: dict) ->
     unexpected = sorted(set(enabled) - DSH_ENABLED_ALLOWLIST)
     if unexpected:
         raise RunError(f"dsh profile enables unverified plugins: {', '.join(unexpected)}.")
+    for entry, folder, key in (("session-persistence-jsonl", "dsh-sessions", "root"),
+                               ("storage-json", "dsh-storages", "root"),
+                               ("attachment-local", "dsh-attachments", "dshHome")):
+        value = dsh_config_value(text, entry, key)
+        if value is None or (run_dir / folder).resolve() != Path(value).resolve():
+            raise RunError(f"dsh did not apply the {entry} redirect; refusing before launch.")
+    if dsh_config_value(text, "session-log-deepseek", "enabled") != "false":
+        raise RunError("dsh did not disable session-log upload; refusing before launch.")
     return len(enabled)
 
 
@@ -2473,6 +2612,7 @@ def run(args) -> int:
             run_dir, previous["session_id"] if previous else None, requested_model)
             if args.mode != "build" else parse_result(provider, args.mode, run_dir,
                                                        previous["session_id"] if previous else None))
+        mark_ephemeral_rollout(record, run_dir)
         if repository_context is not None:
             record["response"]["limitations"].extend(repository_context["omissions"])
         if fallback:
@@ -2497,6 +2637,7 @@ def run(args) -> int:
             record["snapshot"] = snapshot(repo, args.base)
         record["status"] = "completed"
     except (RunError, OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+        mark_ephemeral_rollout(record, run_dir)
         failure_kind, eligible = (("confinement_violation", False) if isinstance(exc, ConfinementViolation)
                                   else classify_failure(str(exc), run_dir, provider))
         record.update(status="failed", error=str(exc), failure_kind=failure_kind,

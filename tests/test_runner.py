@@ -70,6 +70,9 @@ if ('--verbose' in sys.argv or '--ignore-user-config' in sys.argv) and os.enviro
     sys.exit(int(code.read_text()) if code.exists() else 0)
 case = os.environ.get('FAKE_CASE', 'ok')
 if case == 'timeout':
+    if '--output-format' in sys.argv and sys.argv[sys.argv.index('--output-format')+1] == 'stream-json':
+        print(json.dumps({'type':'system','subtype':'init',
+                          'session_id':'12345678-1234-4567-8123-123456789abc'}), flush=True)
     time.sleep(30)
 if case == 'exit':
     print('Authentication failed', file=sys.stderr)
@@ -90,6 +93,9 @@ if case in ('claude_429', 'claude_result_spoof', 'claude_400'):
         del value['terminal_reason'], value['api_error_status']
     if case == 'claude_400':
         value['api_error_status'] = 400
+    if '--output-format' in sys.argv and sys.argv[sys.argv.index('--output-format')+1] == 'stream-json':
+        print(json.dumps({'type':'system','subtype':'init',
+                          'session_id':'12345678-1234-4567-8123-123456789abc'}))
     print(json.dumps(value))
     sys.exit(1)
 if case == 'mutate_plan':
@@ -116,7 +122,14 @@ if case == 'arrow':
 if 'exec' in sys.argv:
     output = pathlib.Path(sys.argv[sys.argv.index('-o')+1])
     output.write_text('Built; proof passed.' if case == 'build' else json.dumps(review))
-    print(json.dumps({'type':'thread.started', 'thread_id':session}))
+    if case == 'turn_failed' and os.environ.get('FAKE_CODEX_ROLLOUT'):
+        home = pathlib.Path(os.environ['CODEX_HOME'])
+        day = home / 'sessions' / '2026' / '10' / '14'
+        day.mkdir(parents=True, exist_ok=True)
+        (day / f'rollout-2026-10-14T00-00-00-{session}.jsonl').write_text(
+            json.dumps({'type':'turn_context', 'payload':{'model':'gpt-test'}}))
+    thread = '*' if os.environ.get('FAKE_CODEX_BAD_THREAD') else session
+    print(json.dumps({'type':'thread.started', 'thread_id':thread}))
     if case == 'turn_failed':
         print(json.dumps({'type':'turn.failed', 'error':{'message':'quota'}}))
     elif case != 'incomplete':
@@ -127,7 +140,13 @@ else:
              'modelUsage':{'claude-test':{'inputTokens':10}},'usage':{'input_tokens':10}}
     if case == 'turn_failed':
         value.update(subtype='error_during_execution',is_error=True)
-    print(json.dumps([{'type':'system','subtype':'init'}, value] if case == 'array' else value))
+    stream = ('--output-format' in sys.argv
+              and sys.argv[sys.argv.index('--output-format')+1] == 'stream-json')
+    if stream:
+        print(json.dumps({'type':'system','subtype':'init','session_id':session}))
+        print(json.dumps(value))
+    else:
+        print(json.dumps([{'type':'system','subtype':'init'}, value] if case == 'array' else value))
 '''
 
 FAKE_AGY = r'''
@@ -242,8 +261,29 @@ if '--dump-config' in sys.argv:
     if case == 'dump_patch_warn':
         print('dsh: [p.yml] patch: entry "tool-working-directory" not found', file=sys.stderr)
     patch_path = sys.argv[sys.argv.index('--patch') + 1]
+    patch_text = pathlib.Path(patch_path).read_text()
+    def patch_value(entry, key):
+        block = patch_text.split('- id: ' + entry + '\n', 1)[1].split('- id: ', 1)[0]
+        line = next(line for line in block.splitlines() if line.strip().startswith(key + ':'))
+        return json.loads(line.split(key + ':', 1)[1].strip())
+    def entry_block(entry):
+        block = '- id: %s\n  name: x' % entry
+        if case == 'missing_config' and entry == 'attachment-local':
+            return block
+        if entry == 'session-log-deepseek':
+            value = True if case == 'session_log_enabled' else patch_value(entry, 'enabled')
+            return block + '\n  config:\n    enabled: ' + json.dumps(value)
+        if entry in ('session-persistence-jsonl', 'storage-json', 'attachment-local'):
+            key = 'dshHome' if entry == 'attachment-local' else 'root'
+            value = patch_value(entry, key)
+            if case == 'missing_redirect' and entry == 'storage-json':
+                value = '/home/u/.dsh/storages'
+            if case == 'missing_redirect' and entry == 'attachment-local':
+                value = '/home/u/.dsh'
+            block += '\n  config:\n    %s: %s' % (key, json.dumps(value))
+        return block
     ids = json.loads(os.environ['FAKE_DSH_IDS'])
-    out = ['# == @deepseek-ai/dsh-base'] + ['- id: %s\n  name: x' % i for i in ids]
+    out = ['# == @deepseek-ai/dsh-base'] + [entry_block(i) for i in ids]
     out += ['# == @deepseek-ai/dsh-base, patched by ' + patch_path, '- id: tool-bash\n  name: x\n  disabled: true']
     if case == 'user_layer':
         out += ['# == /home/u/.dsh/profiles/headless/cordis.patch.yml', '- id: tool-fs\n  name: x']
@@ -611,6 +651,27 @@ class RunnerTests(unittest.TestCase):
         self.assertNotIn("-s", args)
         self.assertNotIn("--last", args)
 
+    def test_inspection_commands_do_not_persist_sessions(self):
+        # AGE-181: inspection is fresh-only, so Claude and Codex need no durable transcript.
+        # Review keeps its session because the next round resumes that exact UUID.
+        for provider, flag in (("claude", "--no-session-persistence"), ("codex", "--ephemeral")):
+            with self.subTest(provider=provider):
+                self.assertIn(flag, runner.command(provider, "inspect", self.root))
+                self.assertNotIn(flag, runner.command(provider, "review", self.root))
+                self.assertNotIn(flag, runner.command(provider, "build", self.root))
+                self.assertNotIn(flag, runner.command(provider, "review", self.root, session=SESSION))
+        self.assertIn("stream-json", runner.command("claude", "inspect", self.root))
+        self.assertNotIn("stream-json", runner.command("claude", "review", self.root))
+
+    def test_claude_inspection_timeout_keeps_partial_stream(self):
+        code, record, path, error = self.invoke(
+            "codex", mode="inspect", case="timeout",
+            extra=("--base", self.base, "--timeout", "2"))
+        self.assertEqual(code, 1, error)
+        self.assertEqual(record["status"], "failed")
+        self.assertIn("timed out", record["error"])
+        self.assertIn('"system"', (path.parent / "stdout.txt").read_text())
+
     def test_builders_load_no_user_hooks_or_mcp_tools(self):
         claude = runner.command("claude", "build", self.root)
         self.assertEqual(json.loads(claude[claude.index("--settings") + 1]), {"disableAllHooks": True})
@@ -634,6 +695,7 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual((record["effective_model"], record["effective_effort"], record["effective_sandbox"]),
                          ("gpt-test", "low", "read-only"))
+        self.assertNotIn("ephemeral_rollout_found", record)
         self.assertEqual(record["observed_models"], [])
 
     def test_codex_run_without_rollout_still_completes(self):
@@ -641,6 +703,99 @@ class RunnerTests(unittest.TestCase):
             code, record, _, _ = self.invoke()
         self.assertEqual(code, 0)
         self.assertNotIn("effective_model", record)
+
+    def test_codex_inspection_marks_ephemeral_when_settings_are_unavailable(self):
+        # AGE-181: --ephemeral removes the rollout, so the missing evidence must be explicit.
+        with patch.dict(os.environ, {"CODEX_HOME": str(self.root / "missing")}):
+            code, record, path, error = self.invoke("claude", mode="inspect",
+                                                     extra=("--base", self.base))
+        self.assertEqual(code, 0, error)
+        self.assertEqual(record["effective_settings_unavailable"], "ephemeral")
+        self.assertNotIn("effective_model", record)
+        self.assertIn("--ephemeral", json.loads((path.parent / "command.json").read_text()))
+
+    def test_codex_inspection_still_records_settings_when_a_rollout_exists(self):
+        home = self.root / "codex-home"
+        day = home / "sessions" / "2026" / "10" / "14"
+        day.mkdir(parents=True)
+        context = {"type": "turn_context", "payload": {"model": "gpt-test", "effort": "low",
+                                                       "sandbox_policy": {"type": "read-only"}}}
+        (day / f"rollout-2026-10-14T00-00-00-{SESSION}.jsonl").write_text(
+            "\n".join([json.dumps({"type": "session_meta"}), json.dumps(context), ""]), encoding="utf-8")
+        with patch.dict(os.environ, {"CODEX_HOME": str(home)}):
+            code, record, _, error = self.invoke("claude", mode="inspect",
+                                                 extra=("--base", self.base))
+        self.assertEqual(code, 0, error)
+        self.assertNotIn("effective_settings_unavailable", record)
+        self.assertTrue(record["ephemeral_rollout_found"])
+        self.assertEqual((record["effective_model"], record["effective_effort"],
+                          record["effective_sandbox"]), ("gpt-test", "low", "read-only"))
+
+    def test_codex_inspection_flags_a_rollout_without_settings(self):
+        home = self.root / "codex-home"
+        day = home / "sessions" / "2026" / "10" / "14"
+        day.mkdir(parents=True)
+        (day / f"rollout-2026-10-14T00-00-00-{SESSION}.jsonl").write_text(
+            json.dumps({"type": "session_meta"}) + "\n", encoding="utf-8")
+        with patch.dict(os.environ, {"CODEX_HOME": str(home)}):
+            code, record, _, error = self.invoke("claude", mode="inspect",
+                                                 extra=("--base", self.base))
+        self.assertEqual(code, 0, error)
+        self.assertTrue(record["ephemeral_rollout_found"])
+        self.assertNotIn("effective_settings_unavailable", record)
+        self.assertNotIn("effective_model", record)
+
+    def test_failed_codex_inspection_flags_a_rollout(self):
+        home = self.root / "codex-home"
+        home.mkdir()
+        with patch.dict(os.environ, {"CODEX_HOME": str(home), "FAKE_CODEX_ROLLOUT": "1"}):
+            code, record, _, error = self.invoke("claude", mode="inspect", case="turn_failed",
+                                                 extra=("--base", self.base))
+        self.assertEqual(code, 1, error)
+        self.assertEqual(record["status"], "failed")
+        self.assertTrue(record["ephemeral_rollout_found"])
+
+    def test_failed_codex_inspection_without_rollout_marks_unavailable(self):
+        home = self.root / "codex-home"
+        home.mkdir()
+        with patch.dict(os.environ, {"CODEX_HOME": str(home)}):
+            code, record, _, error = self.invoke("claude", mode="inspect", case="turn_failed",
+                                                 extra=("--base", self.base))
+        self.assertEqual(code, 1, error)
+        self.assertEqual(record["status"], "failed")
+        self.assertEqual(record["effective_settings_unavailable"], "ephemeral")
+        self.assertNotIn("ephemeral_rollout_found", record)
+
+    def test_failed_codex_inspection_ignores_a_malformed_thread_id(self):
+        home = self.root / "codex-home"
+        day = home / "sessions" / "2026" / "10" / "14"
+        day.mkdir(parents=True)
+        (day / "rollout-2026-10-14T00-00-00-other.jsonl").write_text(
+            json.dumps({"type": "turn_context", "payload": {"model": "gpt-test"}}) + "\n",
+            encoding="utf-8")
+        with patch.dict(os.environ, {"CODEX_HOME": str(home), "FAKE_CODEX_BAD_THREAD": "1"}):
+            code, record, _, error = self.invoke("claude", mode="inspect", case="turn_failed",
+                                                 extra=("--base", self.base))
+        self.assertEqual(code, 1, error)
+        self.assertNotIn("ephemeral_rollout_found", record)
+        self.assertNotIn("effective_settings_unavailable", record)
+
+    def test_dsh_config_root_parses_folded_and_quoted_yaml(self):
+        escaped = json.dumps("C:\\tmp\\café")
+        text = ("- id: session-persistence-jsonl\n  name: x\n  config:\n    root: >-\n"
+                "      /tmp/run/dsh-sessions\n"
+                "- id: storage-json\n  name: x\n  config:\n    root: \"/tmp/run/dsh-storages\"\n"
+                "- id: attachment-local\n  name: x\n  config:\n    dshHome: \"/tmp/run/dsh-attachments\"\n"
+                "- id: single\n  name: x\n  config:\n    root: '/tmp/it''s/dsh-sessions'\n"
+                f"- id: escaped\n  name: x\n  config:\n    root: {escaped}\n")
+        self.assertEqual(runner.dsh_config_root(text, "session-persistence-jsonl"),
+                         "/tmp/run/dsh-sessions")
+        self.assertEqual(runner.dsh_config_root(text, "storage-json"), "/tmp/run/dsh-storages")
+        self.assertEqual(runner.dsh_config_value(text, "attachment-local", "dshHome"),
+                         "/tmp/run/dsh-attachments")
+        self.assertEqual(runner.dsh_config_root(text, "single"), "/tmp/it's/dsh-sessions")
+        self.assertEqual(runner.dsh_config_root(text, "escaped"), "C:\\tmp\\café")
+        self.assertIsNone(runner.dsh_config_root(text, "missing"))
 
     def test_failures_never_approve_and_keep_diagnostics(self):
         for host in ("claude", "codex"):
@@ -810,6 +965,22 @@ class RunnerTests(unittest.TestCase):
         for case in ("claude_result_spoof", "claude_400"):
             with self.subTest(case=case):
                 code, failed, _, _ = self.invoke("codex", case=case)
+                self.assertEqual(code, 1)
+                self.assertEqual(failed["failure_kind"], "provider_failure")
+                self.assertFalse(failed["fallback_eligible"])
+
+    def test_streamed_claude_429_is_fallback_eligible_in_inspection(self):
+        code, failed, _, _ = self.invoke("codex", mode="inspect", case="claude_429",
+                                         extra=("--base", self.base))
+        self.assertEqual(code, 1)
+        self.assertEqual(failed["failure_kind"], "provider_unavailable")
+        self.assertTrue(failed["fallback_eligible"])
+
+    def test_streamed_claude_result_text_cannot_spoof_in_inspection(self):
+        for case in ("claude_result_spoof", "claude_400"):
+            with self.subTest(case=case):
+                code, failed, _, _ = self.invoke("codex", mode="inspect", case=case,
+                                                 extra=("--base", self.base))
                 self.assertEqual(code, 1)
                 self.assertEqual(failed["failure_kind"], "provider_failure")
                 self.assertFalse(failed["fallback_eligible"])
@@ -2352,6 +2523,31 @@ class DeepSeekTests(unittest.TestCase):
         self.assertEqual((record["roles"]["inspector"], record["provider"]), ("deepseek", "deepseek"))
         self.assertIsNotNone(record["snapshot"])
 
+    def test_dsh_reviewer_stores_are_redirected_to_run_artifacts(self):
+        # AGE-181: the stock headless profile writes to ~/.dsh/sessions, ~/.dsh/storages and,
+        # for an image read, ~/.dsh/attachments. The run must keep all three under its artifacts.
+        for mode in ("review", "inspect"):
+            with self.subTest(mode=mode):
+                code, record, _, error = self.call(mode=mode)
+                self.assertEqual(code, 0, error)
+                patch = (self.fake / "patch.yml").read_text()
+                for entry, dirname, key in (
+                        ("session-persistence-jsonl", "dsh-sessions", "root"),
+                        ("storage-json", "dsh-storages", "root"),
+                        ("attachment-local", "dsh-attachments", "dshHome")):
+                    with self.subTest(mode=mode, entry=entry):
+                        marker = f"- id: {entry}\n"
+                        self.assertIn(marker, patch)
+                        self.assertNotIn(f"- id: {entry}\n  disabled: true", patch)
+                        block = patch.split(marker, 1)[1].split("- id: ", 1)[0]
+                        root_line = next(line for line in block.splitlines()
+                                         if line.strip().startswith(key + ":"))
+                        root = Path(json.loads(root_line.split(key + ":", 1)[1].strip()))
+                        self.assertEqual(root, Path(record["artifacts"]) / dirname)
+                        self.assertFalse(root.is_relative_to(Path.home() / ".dsh"))
+                log_block = patch.split("- id: session-log-deepseek\n", 1)[1].split("- id: ", 1)[0]
+                self.assertIn("enabled: false", log_block)
+
     def test_reviewer_environment_drops_host_session_controls(self):
         ambient = {"DSH_SESSION_ID": "session-host", "DSH_PROFILE": "web",
                    "DSH_PROFILE_DIR": "/tmp/host-profile", "DSH_SHELL": "1",
@@ -2495,6 +2691,8 @@ class DeepSeekTests(unittest.TestCase):
     def test_profile_composition_is_verified_before_launch(self):
         for case, message in (("user_layer", "non-vendor layer"), ("extra_plugin", "hooks-claude-code"),
                               ("dump_fail", "--dump-config failed"), ("dump_patch_warn", "unknown plugin id"),
+                              ("missing_redirect", "redirect"), ("missing_config", "redirect"),
+                              ("session_log_enabled", "session-log"),
                               ("authorization", "authorization"), ("deepseek-account", "deepseek-account")):
             with self.subTest(case=case):
                 code, record, _, _ = self.call(case=case)

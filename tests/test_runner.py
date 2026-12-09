@@ -5,6 +5,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 from pathlib import Path
 import sqlite3
@@ -22,7 +23,9 @@ runner = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(runner)
 SESSION = "12345678-1234-4567-8123-123456789abc"
 GOOD = {"verdict": "APPROVED", "summary": "The supplied acceptance criteria are consistent.",
-        "findings": [], "coverage": ["docs/custom plan.md"], "limitations": []}
+        "findings": [], "coverage": ["docs/custom plan.md"], "limitations": [], "strengths": ["Acceptance criteria name the proof command."],
+        "forward": [{"idea": "Run the proof", "rationale": "Only evidence left", "cost": "low",
+                     "decision_impact": "Confirms or refutes the plan"}], "give_up_check": None}
 
 FAKE_CLI = r'''
 import json, os, pathlib, sys, time
@@ -108,10 +111,13 @@ session = '12345678-1234-4567-8123-123456789abc'
 if case == 'wrong_session':
     session = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 review = {'verdict':'APPROVED', 'summary':'Inspected supplied plan.',
-          'findings':[], 'coverage':['custom plan.md'], 'limitations':[]}
+          'findings':[], 'coverage':['custom plan.md'], 'limitations':[], 'strengths':['Plan names its proof.'],
+          'forward':[{'idea':'Run proof','rationale':'Evidence','cost':'low','decision_impact':'Decides'}],
+          'give_up_check':None}
 if case == 'revise':
     review.update(verdict='REVISE', findings=[{'id':'R1','severity':'high','path':'plan',
                   'evidence':'Deletion before successful copy loses the only copy.',
+                  'impact':'Data loss changes the result.',
                   'fix':'Verify the new copy before removing the old one.'}])
 if case == 'blocked':
     review.update(verdict='BLOCKED', coverage=[], limitations=['Required schema unavailable.'])
@@ -193,7 +199,9 @@ claim = {'id':'c1', 'question_id':'q1', 'claim':'A supported statement.',
          'source_type':'web', 'locator':url, 'excerpt':'Verified source text',
          'confidence':'high', 'limitation':''}
 value = ({'verdict':'APPROVED', 'summary':'Plan checked.', 'findings':[],
-          'coverage':['supplied plan body'], 'limitations':[]} if worker == 'review' else
+          'coverage':['supplied plan body'], 'limitations':[], 'strengths':['Plan names its proof.'],
+          'forward':[{'idea':'Run proof','rationale':'Evidence','cost':'low','decision_impact':'Decides'}],
+          'give_up_check':None} if worker == 'review' else
          {'summary':'Research complete.', 'claims':[claim], 'coverage':['angle'], 'limitations':[]})
 tool = 'view_file' if case == 'hostile_tool' else 'read_url_content'
 entries = [] if worker == 'review' else [{'name':tool, 'args':{'Url':url, 'toolAction':'read'}}]
@@ -302,7 +310,9 @@ patch = pathlib.Path(sys.argv[sys.argv.index('--patch') + 1]).read_text()
 (d / 'patch.yml').write_text(patch)
 sid = 'session-0b5f3c1e-7d2a-4b8e-9f10-2a3b4c5d6e7f'
 good = json.dumps({"verdict": "APPROVED", "summary": "Consistent.", "findings": [],
-                   "coverage": ["plan"], "limitations": []})
+                   "coverage": ["plan"], "limitations": [], "strengths": ["Plan names its proof."],
+                   "forward": [{"idea": "Run proof", "rationale": "Evidence", "cost": "low",
+                                "decision_impact": "Decides"}], "give_up_check": None})
 final = {'malformed': 'not json at all', 'final_auth': 'dsh: AUTH: quota exceeded, rate limit',
          'fenced': '```json\n' + good + '\n```'}.get(case, good)
 call = {'type': 'tool_call', 'callId': 'c1', 'tool': 'read', 'input': {'file_path': 'existing.py'}}
@@ -828,9 +838,103 @@ class RunnerTests(unittest.TestCase):
     def test_empty_findings_allowed_but_contradictory_approval_rejected(self):
         runner.validate_review(copy.deepcopy(GOOD))
         value = copy.deepcopy(GOOD)
-        value["findings"] = [{"id":"1", "severity":"high", "path":"plan", "evidence":"data loss", "fix":"retain copy"}]
+        value["findings"] = [{"id":"1", "severity":"high", "path":"plan", "evidence":"data loss", "impact":"loses data", "fix":"retain copy"}]
         with self.assertRaises(runner.RunError):
             runner.validate_review(value)
+
+    def test_coach_fields_valid_and_invalid_samples(self):
+        good = copy.deepcopy(GOOD)
+        good["give_up_check"] = {"verdict": "not_yet", "revive_if": "Power above 0.8 on 10y data",
+                                 "rescue_routes": ["Size positions instead of gating", "Use a longer horizon"]}
+        runner.validate_review(good)
+        low = {"id": "L1", "severity": "low", "path": "x.py", "evidence": "FIFO edge case",
+               "impact": "", "fix": "ignore FIFOs"}
+        bad_cases = {
+            "missing strengths": lambda v: v.pop("strengths"),
+            "missing forward": lambda v: v.pop("forward"),
+            "missing give_up_check": lambda v: v.pop("give_up_check"),
+            "no strengths": lambda v: v.update(strengths=[]),
+            "blank strength": lambda v: v.update(strengths=["  "]),
+            "no forward": lambda v: v.update(forward=[]),
+            "four forward": lambda v: v.update(forward=v["forward"] * 4),
+            "blank forward idea": lambda v: v["forward"][0].update(idea=" "),
+            "bad cost": lambda v: v["forward"][0].update(cost="free"),
+            "extra forward key": lambda v: v["forward"][0].update(owner="me"),
+            "one route": lambda v: v["give_up_check"].update(rescue_routes=["Use a longer horizon"]),
+            "duplicate routes": lambda v: v["give_up_check"].update(
+                rescue_routes=["Longer horizon", " longer HORIZON "]),
+            "blank revive_if": lambda v: v["give_up_check"].update(revive_if=" "),
+            "bad give-up verdict": lambda v: v["give_up_check"].update(verdict="maybe"),
+            "medium without impact": lambda v: v.update(findings=[dict(low, severity="medium")]),
+            "finding without impact key": lambda v: v.update(
+                findings=[{k: low[k] for k in low if k != "impact"}]),
+            "approved with medium": lambda v: v.update(
+                findings=[dict(low, severity="medium", impact="Leaks future prices into the signal.")]),
+            "revise with only low": lambda v: v.update(verdict="REVISE", findings=[low]),
+        }
+        for name, mutate in bad_cases.items():
+            with self.subTest(name=name):
+                value = copy.deepcopy(good)
+                mutate(value)
+                with self.assertRaises(runner.RunError):
+                    runner.validate_review(value)
+        approved_low = copy.deepcopy(GOOD)
+        approved_low["findings"] = [low]
+        runner.validate_review(approved_low)
+        blocked = dict(copy.deepcopy(GOOD), verdict="BLOCKED", coverage=[], strengths=[], forward=[],
+                       findings=[low], limitations=["Result artifact is binary."])
+        runner.validate_review(blocked)
+
+    def test_legacy_approval_without_coach_fields_still_passes_check(self):
+        _, record, _, _ = self.invoke()
+        for key in ("strengths", "forward", "give_up_check"):
+            record["response"].pop(key)
+        for finding in record["response"]["findings"]:
+            finding.pop("impact", None)
+        runner.check_approval(record, self.plan, self.repo)
+
+    def test_round_is_runner_metadata_and_late_rounds_skip_low_audit(self):
+        _, _, path, _ = self.invoke()
+        prompt = (path.parent / "prompt.txt").read_text()
+        self.assertIn("REVIEW ROUND: 1 (runner metadata)", prompt)
+        self.assertLess(prompt.index("REVIEW ROUND"), prompt.index("<plan>"))
+        code, _, path, _ = self.invoke(extra=("--round", "3"))
+        self.assertEqual(code, 0)
+        prompt = (path.parent / "prompt.txt").read_text()
+        self.assertIn("REVIEW ROUND: 3 (runner metadata)", prompt)
+        self.assertNotIn("`- [ ]` checkbox", prompt)
+        nonce = re.search(r"FEEDBACK NONCE: ([0-9a-f]{16}) \(runner metadata\)", prompt).group(1)
+        self.assertNotIn(f"<host-feedback-{nonce}>", prompt)
+        feedback = self.root / "feedback.md"
+        feedback.write_text("ACCEPTED RISKS:\n- L1 FIFO edge case\n")
+        _, _, path, _ = self.invoke(extra=("--round", "2", "--feedback", str(feedback)))
+        prompt = (path.parent / "prompt.txt").read_text()
+        nonce = re.search(r"FEEDBACK NONCE: ([0-9a-f]{16}) \(runner metadata\)", prompt).group(1)
+        self.assertIn(f"<host-feedback-{nonce}>\nACCEPTED RISKS:\n- L1 FIFO edge case\n\n"
+                      f"</host-feedback-{nonce}>", prompt)
+        self.assertLess(prompt.index("</plan>"), prompt.index(f"<host-feedback-{nonce}>"))
+        code, record, _, error = self.invoke(extra=("--round", "0"))
+        self.assertEqual(code, 1)
+        self.assertIsNone(record)
+        self.assertIn("--round", error)
+
+    def test_every_provider_review_prompt_carries_gatekeeper_and_coach_rules(self):
+        for provider, adapter in runner.PROVIDER_ADAPTERS.items():
+            with self.subTest(provider=provider):
+                prompt = adapter["review_prompt"](self.repo)
+                self.assertIn(runner.REVIEW_RULES, prompt)
+                for marker in ("GATEKEEPER.", "From round 3", "marks RESOLVED", "ACCEPTED RISKS", "COACH.",
+                               "rescue_routes", "revive_if", "no flattery"):
+                    self.assertIn(marker, prompt)
+
+    def test_documented_review_round_defaults_are_five(self):
+        for name in ("skills/claudex-loop/SKILL.md", "skills/claudex-review/SKILL.md", "README.md"):
+            rows = [line for line in (ROOT / name).read_text(encoding="utf-8").splitlines()
+                    if line.startswith("|") and ("MAX_ROUNDS" in line or "MAX_INSPECTION_ROUNDS" in line)]
+            with self.subTest(file=name):
+                self.assertEqual(len(rows), 2)
+                for row in rows:
+                    self.assertEqual(row.split("|")[2].strip(), "`5`", row)
 
     def test_changed_plan_invalidates_approval(self):
         _, record, _, _ = self.invoke()
@@ -2361,11 +2465,13 @@ class AgyTests(unittest.TestCase):
                 self.assertFalse((Path(record["artifacts"]) / "panel.json").exists())
 
     def test_agy_review_severity_case_is_normalized_but_unknown_values_fail(self):
-        finding = {"id": "f1", "path": "Step 6", "evidence": "finish is not allowed", "fix": "allow it"}
+        finding = {"id": "f1", "path": "Step 6", "evidence": "finish is not allowed",
+                   "impact": "Run cannot finish.", "fix": "allow it"}
         for severity, expected in (("HIGH", 0), ("critical", 1)):
             with self.subTest(severity=severity):
                 value = {"verdict": "REVISE", "summary": "Stale step.", "coverage": ["Step 6"],
-                         "limitations": [], "findings": [dict(finding, severity=severity)]}
+                         "limitations": [], "findings": [dict(finding, severity=severity)],
+                         **{k: GOOD[k] for k in ("strengths", "forward", "give_up_check")}}
                 self.script_live_shape("review", [], value)
                 code, record, _, error = self.call("review")
                 self.assertEqual(code, expected, (record, error))
@@ -2383,7 +2489,8 @@ class AgyTests(unittest.TestCase):
 
     def test_live_shape_review_finish_and_denied_attempts(self):
         value = {"verdict": "APPROVED", "summary": "Plan body checked.", "findings": [],
-                 "coverage": ["supplied plan body"], "limitations": []}
+                 "coverage": ["supplied plan body"], "limitations": [],
+                 **{k: GOOD[k] for k in ("strengths", "forward", "give_up_check")}}
         self.script_live_shape("review", [], value)
         code, record, _, error = self.call(mode="review")
         self.assertEqual(code, 0, (record, error))

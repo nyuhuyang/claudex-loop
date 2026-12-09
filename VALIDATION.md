@@ -1,5 +1,20 @@
 # Validation — bidirectional loop
 
+## Reviewer as coach and 5-round default (2026-12-09, LOC-116)
+
+The review schema gained finding `impact` plus `strengths`, `forward` and a nullable
+`give_up_check`, all listed as required so one schema serves every provider. Fake-CLI
+contract tests cover valid and invalid samples, the low-only APPROVED rule, REVISE needing a
+blocking finding, legacy approvals without the new fields, `--round` metadata and the shared
+prompt rules for all four adapters. Live checks: Codex (`gpt-6.2-sol`, codex-cli 0.172.0)
+accepted the schema under strict structured output in plan-review rounds 3–5 of this change,
+including null `give_up_check`; the Claude CLI (`claude -p --json-schema`, claude-opus-5-5)
+returned schema-valid null and populated `give_up_check` objects; DeepSeek (dsh 0.2.1-rc.2)
+completed a `cross_provider` review on a disposable repository with a populated
+`give_up_check` (`not_yet`, four rescue routes). Antigravity is unproven: agy 1.5.27 is not in
+the validated set, and with `--allow-unvalidated-cli` its `/usage` preflight reported the
+account as not eligible for Antigravity.
+
 ## Inspection session persistence (2026-11-26, AGE-181)
 
 Fake-CLI contract tests cover the fresh-only session policy: Claude inspection carries

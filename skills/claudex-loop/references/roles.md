@@ -15,6 +15,10 @@ Planning, plan review, implementation and final inspection are separate roles. A
 
 Identify the actual host from runtime identity, never PATH, installed skills or model-name guesses. Use `host=claude` in Claude Code, `host=codex` in Codex and `host=deepseek` in a DeepSeek Harness session. If runtime identity is unavailable, ask once. The current conversation remains planner and coordinator even when a CLI builds. To change the planning conversation, start in the desired host; a reviewer CLI is not that conversation.
 
+## Reviewer and inspector: gatekeeper and coach
+
+The plan reviewer and code inspector play two parts in every round, whatever the provider. As gatekeeper they block only defects that change the outcome; robustness issues and edge cases are low unless they can. As coach they name evidence-bound `strengths`, the 1–3 `forward` actions most likely to change the decision, and, when a result is negative or a direction is about to be dropped, a `give_up_check` that separates a dead idea from a failed test and lists rescue routes. Coaching never relaxes the verdict. See [review](review.md#gatekeeper-and-coach).
+
 ## Independent selections
 
 - `reviewer=default`: the other Claude/Codex provider relative to a Claude or Codex host; Claude for a DeepSeek host. Explicit `claude`, `codex`, `deepseek` or `agy` maps to `--reviewer`; it must differ from the host, so a DeepSeek host chooses `claude`, `codex` or `agy`.

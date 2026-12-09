@@ -19,7 +19,7 @@ Read [the runtime reference](references/runtime.md) before launching a CLI. Reso
 |---|---|---|
 | `PLAN_FILE` / `plan` | `docs/exec-plans/active/<date>-<slug>.md` | Plan path used throughout, including the build handoff. Resolve the plan/log pair once per run. When the path is generated from this default and already exists, add a numeric suffix rather than overwriting; an explicitly supplied path is used as given, including an existing one for `mode=review` |
 | `LOG_FILE` / `log` | `docs/exec-plans/active/<date>-<slug>.review-log.md` | Append-only transcript, kept beside its plan. Archive both to `docs/exec-plans/completed/` under the completion rule below |
-| `rounds` / `MAX_ROUNDS` | `20` | Maximum completed plan-review rounds |
+| `rounds` / `MAX_ROUNDS` | `5` | Maximum completed plan-review rounds |
 | `builder` | host | Provider implementing the plan. `claude` or `codex` delegates through the runner; `deepseek` is the active dsh host building directly and is not a runner build target |
 | `reviewer` | `default` | `claude`, `codex`, `deepseek`, or `agy`; map to `--reviewer`. Must differ from the planner; a DeepSeek host chooses Claude, Codex or Antigravity |
 | `inspector` | `default` | `claude`, `codex`, `deepseek`, or `agy`; map to `--inspector`. Must differ from the builder |
@@ -29,7 +29,7 @@ Read [the runtime reference](references/runtime.md) before launching a CLI. Reso
 | `inspect` | `on` | `off` only when the user explicitly opts out; record it |
 | `fallback` | `same-provider-on-unavailable` | After a recorded quota/authentication/CLI/service/timeout failure, use a fresh same-provider reviewer and mark reduced assurance; `off` disables this. A DeepSeek host or builder has no automatic fallback; select another explicit non-host agent |
 | `MAX_FIX_ROUNDS` | `20` | Bounded build-fix attempts before reporting or taking over |
-| `MAX_INSPECTION_ROUNDS` | `20` | Initial inspection plus fresh reinspections after fixes |
+| `MAX_INSPECTION_ROUNDS` | `5` | Initial inspection plus fresh reinspections after fixes |
 
 Echo roles, paths, round limits, requested models, fallback policy and inspection opt-out before starting. Preserve existing authorization: a request to plan does not authorize building; a request to plan and implement does. Do authorized preparation before seeking any remaining sign-off.
 

@@ -74,7 +74,7 @@ flowchart LR
 
 1. **Recon:** inspect existing code and relevant docs, or research greenfield assumptions. Present an assumptions ledger with sources.
 2. **Requirements:** resolve decisions that change the outcome. Batch independent questions, preserve user intent, and write a plan with observable acceptance criteria and proof commands.
-3. **Plan review:** the selected reviewer reads the plan and relevant code, returns evidence-backed findings, and revisits revisions in the same session. Stop at the round budget or an explicit verdict: `APPROVED`, `REVISE`, or `BLOCKED`.
+3. **Plan review:** the selected reviewer reads the plan and relevant code, returns evidence-backed findings, and revisits revisions in the same session. It blocks only defects that change the outcome and also coaches: `strengths` worth keeping, 1–3 `forward` actions most likely to change the decision, and a `give_up_check` with rescue routes when a result is negative. `REVISE` (at least one blocking finding) leads to host arbitration and, when a revision is warranted and budget remains, another round. The loop stops and reports to the user at the 5-round default, when only low findings remain, on `APPROVED`, or on `BLOCKED`; see [stopping](skills/claudex-loop/references/review.md#stopping).
 4. **Build and inspect:** once implementation is authorized, the selected builder works from the plan. Independently run proof checks and inspect the final changes with the selected inspector in a fresh session.
 
 The user controls consequential decisions and authorization. A request to review a plan does not authorize implementation. A request to plan and implement does not need redundant build approval. Commits, pushes and publication follow the user's existing instructions.
@@ -148,9 +148,9 @@ From a DeepSeek Harness session, the same workflow uses `host=deepseek`; for exa
 | `inspector` | `default` | `claude`, `codex`, `deepseek`, `agy`; map to `--inspector`. Must differ from the builder |
 | `reviewer_model`, `builder_model`, `inspector_model` | each CLI's configuration | Explicit per-role model override |
 | `reviewer_effort`, `builder_effort`, `inspector_effort` | each CLI's configuration | Explicit supported reasoning effort |
-| `rounds` / `MAX_ROUNDS` | `20` | Completed plan-review round cap |
+| `rounds` / `MAX_ROUNDS` | `5` | Completed plan-review round cap |
 | `MAX_FIX_ROUNDS` | `20` | Build-fix attempt cap |
-| `MAX_INSPECTION_ROUNDS` | `20` | Initial inspection plus fresh reinspections after fixes |
+| `MAX_INSPECTION_ROUNDS` | `5` | Initial inspection plus fresh reinspections after fixes |
 | `research` | proportionate to task | `none`, `web`, or explicitly authorized `deep` |
 | `inspect` | `on` | `off` is an explicit, logged opt-out |
 | `fallback` | `same-provider-on-unavailable` | Fresh same-provider review after a recorded provider-unavailable failure; `off` disables it |

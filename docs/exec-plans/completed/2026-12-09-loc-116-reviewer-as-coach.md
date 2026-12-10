@@ -1,6 +1,7 @@
 ---
-status: in-progress
+status: completed
 created: 2026-12-09
+completed: 2026-12-09
 ---
 
 # Plan: LOC-116 — reviewer doubles as coach (forward / give_up_check), 5-round default, block only outcome-changing issues
@@ -127,8 +128,8 @@ User feedback: the loop is passive — all defence, no offence.
 - [x] Tests: every provider's review prompt carries the coach/blocking rules.
 - [x] Tests: `--round` renders runner metadata; default round is 1.
 - [x] Independent plan review via the runner (max 5 rounds; stop when only low findings remain), logged.
-- [ ] Independent code inspection via the candidate runner (max 5 rounds; same stop rule), logged.
-- [ ] Commit on `agent/LOC-116` after the user confirms (user asked to wait; no push).
+- [x] Independent code inspection via the candidate runner (max 5 rounds; same stop rule), logged. (3 rounds; final verdict REVISE; stopped by the user's merge decision; round-3 fixes not re-inspected — see the review log's Stop decision.)
+- [x] Commit on `agent/LOC-116` after the user confirms; the user then asked for a merge to main and a push to GitHub.
 
 ## Acceptance Criteria
 

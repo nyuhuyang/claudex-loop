@@ -924,6 +924,7 @@ class RunnerTests(unittest.TestCase):
                 prompt = adapter["review_prompt"](self.repo)
                 self.assertIn(runner.REVIEW_RULES, prompt)
                 for marker in ("GATEKEEPER.", "From round 3", "marks RESOLVED", "ACCEPTED RISKS", "COACH.",
+                       "top-level section headings", "fenced or block-quoted",
                                "rescue_routes", "revive_if", "no flattery"):
                     self.assertIn(marker, prompt)
 

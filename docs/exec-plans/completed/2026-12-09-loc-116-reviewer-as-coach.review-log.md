@@ -495,3 +495,183 @@ Note: ticking the plan checklist after this approval changes the plan hash, so t
 - forward 1 (fresh round 3 with conflicting headings in evidence): adopted as the nonce envelope plus a prompt-shape test; a live adversarial run is deferred to next steps.
 - forward 2 (trace a restricted measurement across a provider switch): adopted as the doc fix; live trace deferred.
 - give_up_check (`not_yet`, routes: structured dispositions; private verbatim coaching): both routes adopted above. The direction is not being dropped.
+
+## Code inspection round 2 — Codex (cross_provider, fresh, `--round 2`, base e24b6c8)
+
+- First attempt `/var/folders/m8/4hrqm2bj12g979q4vvks3_q00000gn/T/claudex-q6cluira` was interrupted (record left `running`); rerun below.
+- Runner result: `/var/folders/m8/4hrqm2bj12g979q4vvks3_q00000gn/T/claudex-nvv57my5/result.json`
+- Verdict: REVISE (3 medium).
+
+```json
+{
+ "verdict": "REVISE",
+ "summary": "The nonce identifies the outer feedback block. Quoted evidence inside that block can still be mistaken for a host disposition. The documented fallback commands can drop prior blocker evidence, and the shared logging instructions still permit disclosure across providers.",
+ "findings": [
+  {
+   "id": "LOC116-11",
+   "severity": "medium",
+   "path": "skills/claudex-loop/scripts/runner.py:2619",
+   "evidence": "The runner wraps the feedback file in a nonce-tagged block and inserts its contents verbatim. `references/review.md:26` requires the host to carry full prior findings and resolution evidence, with no format that distinguishes embedded evidence from host-authored headings. For example, repository text reproduced in a prior finding under `RESOLVED` can include an `ACCEPTED RISKS` heading that appears to waive that finding. The genuine outer nonce encloses both. The test at `tests/test_runner.py:896` checks the envelope with clean feedback only.",
+   "impact": "A fresh reviewer can mistake quoted evidence for a waiver and skip verification of a still-material defect. The host already considers the item resolved, so its unresolved-blocker check does not catch the omission.",
+   "fix": "Give host dispositions explicit fields and serialize finding text and resolution evidence as escaped values. Apply risk suppression only to explicit nonblocking entries. Cover conflicting headings inside evidence in a fresh review round."
+  },
+  {
+   "id": "LOC116-21",
+   "severity": "medium",
+   "path": "skills/claudex-loop/references/review.md:11",
+   "evidence": "`review.md:30` adds a private-copy exception for responses that quote restricted evidence. Line 11 still directs the host to preserve the entire response in `LOG_FILE`, and `skills/claudex-review/SKILL.md:25` repeats that instruction. A finding can paraphrase a provider-restricted measurement in its evidence while the coaching fields contain no quotation. The default log lives inside the checkout, and a later Antigravity run includes its text through `runner.py:437` and `runner.py:2609`.",
+   "impact": "A result authorized for one reviewer can reach another provider through the repository snapshot even when the next feedback file contains only authorized material.",
+   "fix": "Apply the recipient's sharing scope to every response field, disposition, artifact reference, and handoff. Keep the full restricted record outside the checkout and put only an authorized summary and safe reference in the shared log. Use that rule in the standalone review and inspection instructions."
+  },
+  {
+   "id": "LOC116-23",
+   "severity": "medium",
+   "path": "skills/claudex-loop/references/runtime.md:27",
+   "evidence": "The resume example and inspection fallback examples now include `--round N`. The plan-review fallback examples at `runtime.md:30` still omit both `--round` and `--feedback`, and the inspection fallback examples at `build.md:46` omit `--feedback`. `validate_fallback` checks the source failure, roles, plan hash, and inspection snapshot. It does not carry over feedback. In a fourth-round fallback after a provider timeout, following the documented command can leave the fresh reviewer without the original finding and proposed resolution it needs to verify.",
+   "impact": "An incomplete fix can receive a degraded approval without the required independent check of the original defect. The missing resolution evidence affects the verdict as well as the round's reporting scope.",
+   "fix": "Update plan and inspection fallback commands and compatibility entry points to pass the failed attempt's round and a feedback file scoped to the replacement provider. Record what was carried forward and verify the transition with a fresh fallback reviewing an incomplete fix."
+  }
+ ],
+ "coverage": [
+  "Verified the on-disk plan SHA256, all 14 manifest file hashes, and the tracked diff digest against the supplied base.",
+  "Reviewed the changed runner, tests, documentation, plan, and review log. Traced the four provider adapters through prompt construction, validation, result writing, and approval.",
+  "Traced resume and fallback paths, legacy approval consumers, build fix-list handoffs, and the inclusion of shared logs in Git snapshots and Antigravity payloads.",
+  "Checked all three host-marked resolutions against the prior inspection and current source. Read archived Codex, Claude, and DeepSeek response artifacts."
+ ],
+ "limitations": [
+  "Static review. No tests, validation scripts, or provider CLIs were run. No files were edited and no work was delegated.",
+  "Live Antigravity schema acceptance remains pending. The effects of ambiguous feedback on a live reviewer were not measured."
+ ],
+ "strengths": [
+  "`runner.py:533` enforces the distinction between low-only APPROVED and blocking REVISE while allowing BLOCKED to report missing evidence.",
+  "`runner.py:1075` preserves compatibility with legacy approval records and still checks the exact plan hash, repository path, and host roles.",
+  "`skills/codex-build/SKILL.md:14` makes fresh runner inspection the default for the Claude-hosted compatibility path, producing a verdict tied to a recorded snapshot."
+ ],
+ "forward": [
+  {
+   "idea": "Walk an incomplete fix through a fresh fourth-round fallback with conflicting headings in the carried evidence.",
+   "rationale": "This exercises both the loss of prior context on a fresh launch and the boundary between evidence and host dispositions.",
+   "cost": "medium",
+   "decision_impact": "Shows whether the blocker remains visible under its original ID and prevents approval until fixed."
+  },
+  {
+   "idea": "Trace a synthetic provider-restricted measurement through logging and preparation of the next provider's prompt.",
+   "rationale": "A summary, finding, or disposition can disclose the same measurement as a verbatim coaching field.",
+   "cost": "low",
+   "decision_impact": "Shows whether the next provider receives a usable decision record within its authorization."
+  }
+ ],
+ "give_up_check": {
+  "verdict": "not_yet",
+  "rescue_routes": [
+   "Preserve coaching and encode host dispositions and quoted evidence in separate fields. Carry the authorized dispositions through fresh fallback.",
+   "Keep full restricted reviews and host-owned give-up assessments in private artifacts. Share authorized summaries and dispositions with later reviewers."
+  ],
+  "revive_if": "A fresh fallback retains a still-valid blocker despite conflicting labels in the evidence, and a provider switch leaves restricted details out of the next payload."
+ }
+}
+```
+
+### Host dispositions (inspection round 2)
+
+- LOC116-11 (quoted evidence inside the envelope) accepted: only the host's top-level section headings count; carried findings/evidence go in fenced blocks (references/review.md); REVIEW_RULES says fenced or block-quoted text inside the envelope is evidence. Prompt test markers extended.
+- LOC116-21 (line 11 "entire response" vs sharing scope) accepted: review.md line 11 and claudex-review SKILL.md now apply the sharing scope to the whole logged response.
+- LOC116-23 (fallback examples drop carry-forward) accepted: runtime.md and build.md fallback examples and review.md / SKILL.md / codex-build / codex-review fallback text now pass the failed attempt's `--round` and a `--feedback` carry-forward scoped to the replacement provider.
+
+### Coaching dispositions (inspection round 2)
+
+- strengths: noted.
+- forward 1 (fresh 4th-round fallback with conflicting headings, live): deferred to next steps.
+- forward 2 (trace a restricted measurement across providers, live): deferred to next steps.
+- give_up_check (`not_yet`): both rescue routes adopted above; direction not dropped.
+
+## Code inspection round 3 — Codex (cross_provider, fresh, `--round 3`, base e24b6c8)
+
+- Runner result: `/var/folders/m8/4hrqm2bj12g979q4vvks3_q00000gn/T/claudex-tndl9my7/result.json`
+- Verdict: REVISE (3 medium). LOC116-23 confirmed resolved.
+
+```json
+{
+ "verdict": "REVISE",
+ "summary": "A fresh reviewer can still mistake quoted evidence for a host disposition. Inspection logs and retained feedback files can also disclose provider-restricted evidence to a later reviewer.",
+ "findings": [
+  {
+   "id": "LOC116-11",
+   "severity": "medium",
+   "path": "skills/claudex-loop/scripts/runner.py:2623",
+   "evidence": "`review.md:26` tells the host to fence prior findings and resolution evidence. The runner inserts that Markdown verbatim inside the nonce envelope. An excerpt containing a matching closing fence can end the host's fence early, making a subsequent disposition heading appear at the top level of the genuine envelope. `tests/test_runner.py:896` uses clean feedback, and the test at line 921 checks instruction text.",
+   "impact": "A fresh reviewer can mistake quoted evidence for a waiver and return APPROVED without verifying a still-material defect that the host marked RESOLVED.",
+   "fix": "Encode carried findings and resolution evidence as escaped values in explicit disposition fields, or generate fences that cannot collide with their contents. Make the shared reviewer rules limit risk suppression to previously nonblocking items."
+  },
+  {
+   "id": "LOC116-21",
+   "severity": "medium",
+   "path": "skills/claudex-loop/references/build.md:56",
+   "evidence": "`review.md:11` now covers every response field, including paraphrases. The inspection procedure and `skills/claudex-review/SKILL.md:29` still direct the host to log coaching verbatim, and the linked disposition rule at `review.md:30` states its exception only for quotations. An inspector's `forward` item can paraphrase a result authorized for that inspector and land in the default checkout log. `runner.py:437–467` includes that log in a later Antigravity snapshot.",
+   "impact": "A later provider can receive a restricted result from the checkout log even when its own feedback file is properly scoped.",
+   "fix": "Use the same recipient-scoped logging rule at every review and inspection write point. Keep restricted quotations, paraphrases, dispositions, and artifact references in a private record. Put only authorized summaries and safe references in the shared log."
+  },
+  {
+   "id": "LOC116-24",
+   "severity": "medium",
+   "path": "skills/claudex-loop/references/review.md:28",
+   "evidence": "The new handoff places provider-scoped outcome evidence in a `--feedback` file without specifying where to keep that file. A host can write it beside the plan, send it to the authorized reviewer, and leave it as an untracked Markdown file. A later Antigravity run captures every nonignored untracked text file at `runner.py:446–467` before the runner reads the newly scoped feedback at line 2624.",
+   "impact": "The earlier feedback file can disclose restricted results to the next provider even when the shared log and the new feedback are both sanitized.",
+   "fix": "Keep recipient-restricted feedback and fix-list files in private artifact directories outside the checkout. Rebuild carry-forward files for each replacement provider and apply the same rule to explicit provider switches."
+  }
+ ],
+ "coverage": [
+  "Verified the plan digest, all 15 manifest file digests, and the tracked diff digest against the supplied base.",
+  "Reviewed the manifest files and traced prompt assembly, schema transport, response validation, and result recording across Claude, Codex, Antigravity, and DeepSeek.",
+  "Traced approval, resume, fallback, delegated build fix lists, checkout logging, repository snapshot collection, and active-plan validation.",
+  "Checked all three host-marked resolutions against the original inspection findings. LOC116-23 is resolved in the documented same-provider fallback path. The plan and inspection fallback examples now carry both the failed round number and feedback."
+ ],
+ "limitations": [
+  "Static review. No tests, validation scripts, or provider CLIs were run.",
+  "Live Antigravity acceptance of the new schema remains pending in VALIDATION.md. Model behavior with conflicting disposition boundaries was assessed from source."
+ ],
+ "strengths": [
+  "`runner.py:533–540` permits low-only APPROVED responses, rejects low-only REVISE responses, and preserves BLOCKED with a stated evidence gap.",
+  "`runner.py:1075–1088` preserves legacy approval compatibility while binding approval to the plan hash, repository, and host roles.",
+  "`skills/codex-build/SKILL.md:14` routes Claude-hosted final inspection through a fresh runner session with a recorded snapshot."
+ ],
+ "forward": [
+  {
+   "idea": "Exercise a fresh late-round review with an incomplete fix and a prior finding that contains its own Markdown fence.",
+   "rationale": "The case exercises the boundary between quoted evidence and the host's proposed closure.",
+   "cost": "medium",
+   "decision_impact": "Shows whether the reviewer retains the original blocker ID and withholds approval until the defect is fixed."
+  },
+  {
+   "idea": "Trace a synthetic restricted value through the inspection log, the original feedback file, and the next provider's payload.",
+   "rationale": "The repository snapshot can carry an earlier file independently of the newly prepared feedback.",
+   "cost": "low",
+   "decision_impact": "Shows whether a provider switch preserves the decision record without disclosing evidence outside the recipient's authorization."
+  }
+ ],
+ "give_up_check": {
+  "verdict": "not_yet",
+  "rescue_routes": [
+   "Keep coaching in the shared schema and encode host dispositions separately from quoted evidence.",
+   "Keep full review and feedback records in private artifacts and carry recipient-authorized summaries through shared logs and provider handoffs."
+  ],
+  "revive_if": "Reinspect once a fresh round retains a still-valid blocker despite conflicting headings in quoted evidence and a provider switch keeps restricted material out of the next payload."
+ }
+}
+```
+
+### Host dispositions (inspection round 3)
+
+- LOC116-11 (fence collision inside the envelope) accepted: review.md requires a backtick fence longer than any backtick run in the carried content.
+- LOC116-21 (build.md / claudex-review SKILL.md still say "verbatim") accepted: both now defer to the recipient-scoped logging rule; review.md covers paraphrases and dispositions too.
+- LOC116-24 (stale feedback files in the checkout reach a later agy snapshot) accepted: feedback and fix-list files go to a private directory outside the checkout and are rebuilt per recipient.
+
+### Coaching dispositions (inspection round 3)
+
+- strengths: noted.
+- forward 1 and 2 (live adversarial fence and cross-provider privacy traces): deferred to next steps.
+- give_up_check (`not_yet`): both routes adopted; direction not dropped.
+
+## Stop decision (2026-12-09)
+
+Inspection stopped after round 3 of 5. The user decided to merge to main, update the installed Claude and Codex skills, and push. Under the new stop rule, the host reports to the user and the user decides. Rounds 1–3 kept raising variants of two themes: disposition spoofing inside host feedback, and privacy of in-checkout logs and feedback for later Antigravity snapshots. Each round's findings were fixed with one-sentence doc or prompt changes. **The final inspection verdict is REVISE, and the round-3 fixes above have not been re-inspected.** Residual risk: those three wording fixes are host-verified only (validate.py and the full test suite pass).

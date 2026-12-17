@@ -1,6 +1,6 @@
 ---
 name: claudex-route
-description: "Recommend a model and a scoped handoff for a task in Claude Code or Codex. Use when choosing who should handle a task, seeking a second opinion, getting unstuck, or delegating focused work; execute one handoff when requested."
+description: "Recommend a model and a scoped handoff for a task in Claude Code or Codex. Use when choosing who should handle a task, getting unstuck, or delegating focused work (a plain second opinion belongs to claudex-ask); execute one handoff when requested."
 ---
 
 # Claudex Route
@@ -18,6 +18,7 @@ Treat a request for advice as recommendation-only. A request to route and perfor
 | Situation | Useful next step |
 |---|---|
 | Straightforward task, sufficient context, no reason to delegate | Stay with the current agent; avoid handoff overhead |
+| The user wants a quick second opinion on a question | Use the sibling `claudex-ask` when installed |
 | A consequential or ambiguous plan is ready | Ask another provider to challenge requirements, assumptions, and acceptance criteria before building |
 | An implementation is ready | Ask another provider to inspect relevant changes against requirements, including test validity |
 | Repeated attempts have failed | Give another provider the reproduction, evidence, and failed approaches; ask for a testable alternative explanation |

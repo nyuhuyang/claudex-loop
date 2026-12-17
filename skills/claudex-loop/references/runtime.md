@@ -94,6 +94,17 @@ The agy invocation uses `--input-format stream-json --output-format stream-json 
 
 The default timeout is 600 seconds. Use a host tool's nonblocking/background support for long calls and continue communicating progress. Set `--timeout SECONDS` for a justified larger build. Timeout kills the process tree and records failure. Never discard stderr, append arbitrary extra CLI flags or construct a shell command string around the runner. Do not allowlist the runner with a prefix permission rule such as `Bash(python .../runner.py*)`: a prefix rule also approves anything chained after it (`&&`, `;`, `|`, `$(...)`). Approve each call, or use a hook that rejects chained commands.
 
+## One-off ask
+
+`ask` sends one free-form brief to Claude or Codex and saves the reply; [claudex-ask](../../claudex-ask/SKILL.md) describes the workflow.
+
+```text
+python RUNNER ask --host claude --repo PROJECT --brief BRIEF
+python RUNNER ask --host claude --repo PROJECT --brief NEXT_MESSAGE --resume PREVIOUS_RESULT
+```
+
+It uses the same read-only launch flags as a plan review, without the review schema; a Claude guest streams its events, so a timeout still leaves the partial stream in `stdout.txt`, and a reply that ends in `refusal` or `max_tokens` is recorded as failed. It needs no plan and no Git repository. The provider defaults to the other one; an explicit `--provider` equal to the host is allowed and recorded as `assurance=advisory_same_provider` instead of `advisory_cross_provider`. The reply is written to `answer.md`; stdout and `result.json` carry only its path. Resume requires a completed ask with the same provider, project, model and effort, sends only the new message, and checks the returned session. Ask results never satisfy `check` or `--approval` and are never fallback-eligible. DeepSeek and agy are refused.
+
 ## Research panel
 
 `panel` runs fresh non-host workers. The default remains the opposite Claude/Codex provider: Claude workers (web and repo) for a Codex host, Codex workers (web only) for a Claude host, and Claude workers for a DeepSeek host. Each worker may set `"provider": "claude"`, `"codex"`, or `"agy"`; agy supports web only. The host writes a spec, dry-runs it, shows the output to the user, then launches with the digest the user approved:

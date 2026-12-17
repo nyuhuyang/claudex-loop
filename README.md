@@ -12,6 +12,7 @@ This repository separates plan authoring, agent review, task routing, and the co
 | Skill | Use it for | Dependencies |
 |---|---|---|
 | [`claudex-route`](skills/claudex-route/SKILL.md) | A model recommendation or one scoped handoff | Self-contained; selected CLI needed only for delegation |
+| [`claudex-ask`](skills/claudex-ask/SKILL.md) | One blind, read-only second opinion from the other provider, with optional follow-ups | Shared `claudex-loop` runner, Python 3.10+, the other CLI |
 | [`claudex-plan`](skills/claudex-plan/SKILL.md) | Requirements and plan authoring, without launching review or implementation | Shared `claudex-loop` references; no CLI for planning alone |
 | [`claudex-review`](skills/claudex-review/SKILL.md) | Review an existing plan or code changes with the selected agent | Shared runner, Python 3.10+, selected CLI |
 | [`claudex-loop`](skills/claudex-loop/SKILL.md) | Compose planning, review, authorized implementation, and final inspection | Python 3.10+ and CLIs for the selected delegated roles |
@@ -123,6 +124,7 @@ Open a new session to pick up the skills. In Codex, invoke `$claudex-plan` for p
 ### Examples
 
 ```text
+claudex-ask: why is this test flaky? get Codex's take
 claudex-plan: plan this feature, plan=docs/feature.md
 claudex-review: plan=docs/feature.md, reviewer=claude, rounds=3
 claudex-review: kind=code, plan=docs/feature.md, builder=codex, inspector=claude, base=<commit>
@@ -189,6 +191,7 @@ This repository was previously `grill-me-codex` and `crucible`; GitHub redirects
 - Legacy interview skills: © [Matt Pocock](https://github.com/mattpocock/skills), MIT; see their third-party notices.
 - Codex-as-builder pattern adapted from [Peter Steinberger](https://github.com/steipete/agent-scripts).
 - Claudex Loop, cross-model review and packaging: [Chase AI](https://youtube.com/@chaseai).
+- Claudex Ask is adapted from the Ask level of [Council](https://github.com/chaseai-yt/council), MIT.
 
 Community reports and proposed fixes from [@darian033](https://github.com/darian033), [@ujconsulting](https://github.com/ujconsulting), [@mraol08831](https://github.com/mraol08831), and [@Dwodgaming](https://github.com/Dwodgaming) informed the bidirectional update. [@tura-ai-agent](https://github.com/tura-ai-agent) contributed the pending Chinese/Japanese translations. See [community acknowledgments and PR reconciliation](ACKNOWLEDGMENTS.md) for what was incorporated, adapted, or remains open.
 

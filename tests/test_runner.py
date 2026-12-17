@@ -146,6 +146,8 @@ else:
              'modelUsage':{'claude-test':{'inputTokens':10}},'usage':{'input_tokens':10}}
     if case == 'turn_failed':
         value.update(subtype='error_during_execution',is_error=True)
+    if case == 'refusal':
+        value['stop_reason'] = 'refusal'
     stream = ('--output-format' in sys.argv
               and sys.argv[sys.argv.index('--output-format')+1] == 'stream-json')
     if stream:
@@ -610,6 +612,74 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("--safe-mode", args)
         self.assertIn("--strict-mcp-config", args)
         self.assertEqual(args[args.index("--permission-mode")+1], "dontAsk")
+
+    def ask(self, host="claude", case="ok", extra=(), brief="Why is existing.py flaky?\n"):
+        path = self.root / "brief.md"
+        path.write_text(brief, encoding="utf-8")
+        return self.invoke(host, mode="ask", case=case, extra=("--brief", str(path), *extra))
+
+    def test_ask_answers_read_only_and_keeps_the_answer_out_of_the_record(self):
+        for host, provider in (("claude", "codex"), ("codex", "claude"), ("deepseek", "claude")):
+            with self.subTest(host=host):
+                code, record, path, error = self.ask(host)
+                self.assertEqual(code, 0, error or record)
+                self.assertEqual((record["provider"], record["assurance"]), (provider, "advisory_cross_provider"))
+                self.assertTrue(Path(record["answer"]).read_text(encoding="utf-8").strip())
+                self.assertNotIn("response", record)
+                self.assertIn("Why is existing.py flaky?", (path.parent / "prompt.txt").read_text())
+                argv = json.loads((path.parent / "command.json").read_text())
+                self.assertNotIn("--output-schema", argv)
+                self.assertNotIn("--json-schema", argv)
+                if provider == "codex":
+                    self.assertEqual(argv[argv.index("-s") + 1], "read-only")
+                    self.assertIn("mcp_servers.playwright.enabled=false", argv)
+                else:
+                    self.assertEqual(argv[argv.index("--tools") + 1], "Read,Glob,Grep")
+                    self.assertIn("--strict-mcp-config", argv)
+                    self.assertEqual(argv[argv.index("--output-format") + 1], "stream-json")
+
+    def test_ask_is_never_an_approval(self):
+        _, record, path, _ = self.ask()
+        with self.assertRaises(runner.RunError):
+            runner.check_approval(record, self.plan, self.repo, "claude")
+        code, _, _, _ = self.invoke(mode="check", extra=("--approval", str(path)))
+        self.assertEqual(code, 1)
+
+    def test_ask_follow_up_resumes_the_same_read_only_session(self):
+        for host in ("claude", "codex"):
+            with self.subTest(host=host):
+                _, _, first, _ = self.ask(host)
+                code, record, path, error = self.ask(host, extra=("--resume", str(first)), brief="Push back.")
+                self.assertEqual(code, 0, error or record)
+                argv = json.loads((path.parent / "command.json").read_text())
+                self.assertIn(SESSION, argv)
+                self.assertEqual((path.parent / "prompt.txt").read_text(encoding="utf-8"), "Push back.")
+                if host == "claude":
+                    self.assertIn('sandbox_mode="read-only"', argv)
+                code, record, _, _ = self.ask(host, case="wrong_session", extra=("--resume", str(first)))
+                self.assertEqual((code, record["status"]), (1, "failed"))
+                code, record, _, error = self.ask(host, extra=("--resume", str(first), "--model", "other"))
+                self.assertEqual((code, record), (1, None))
+                self.assertIn("requested_model", error)
+        _, _, review, _ = self.invoke()
+        code, record, _, _ = self.ask(extra=("--resume", str(review)))
+        self.assertEqual((code, record), (1, None))
+
+    def test_ask_refusals_and_failures(self):
+        for provider in ("agy", "deepseek"):
+            code, record, _, _ = self.ask(extra=("--provider", provider))
+            self.assertEqual((code, record), (1, None))
+        self.assertEqual(self.ask(brief=" \n")[:2], (1, None))
+        self.assertEqual(self.invoke(mode="ask")[:2], (1, None))
+        code, record, _, _ = self.ask(case="quota")
+        self.assertEqual((code, record["failure_kind"], record["fallback_eligible"]),
+                         (1, "provider_unavailable", False))
+        self.assertNotIn("answer", record)
+        code, record, _, _ = self.ask("codex", case="refusal")
+        self.assertEqual((code, record["status"]), (1, "failed"))
+        self.assertNotIn("answer", record)
+        code, record, _, _ = self.ask(extra=("--provider", "claude"))
+        self.assertEqual((code, record["assurance"]), (0, "advisory_same_provider"))
 
     def test_codex_readonly_runs_disable_connector_features_that_exist(self):
         code, record, path, _ = self.invoke("claude")
